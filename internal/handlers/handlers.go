@@ -1,0 +1,125 @@
+// Package handlers contains thin HTTP handlers: they parse requests, call
+// services and render responses. Business rules live in package service.
+package handlers
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/nexusknox/devvault/internal/middleware"
+	"github.com/nexusknox/devvault/internal/models"
+	"github.com/nexusknox/devvault/internal/render"
+	"github.com/nexusknox/devvault/internal/service"
+)
+
+// maxFormBytes caps the size of URL-encoded form bodies.
+const maxFormBytes = 1 << 20
+
+// AuthService is the authentication behaviour the handlers need.
+type AuthService interface {
+	Register(ctx context.Context, in service.RegisterInput) (*models.User, error)
+	Login(ctx context.Context, identifier, password string, client service.ClientInfo) (*service.LoginResult, error)
+	Logout(ctx context.Context, token string) error
+	Authenticate(ctx context.Context, token string) (*models.User, *models.Session, error)
+}
+
+// AccountService is the account-settings behaviour the handlers need.
+type AccountService interface {
+	UpdateProfile(ctx context.Context, userID int64, in service.ProfileInput) error
+	ChangePassword(ctx context.Context, userID, currentSessionID int64, in service.PasswordInput) error
+	Sessions(ctx context.Context, userID int64) ([]models.Session, error)
+	RevokeSession(ctx context.Context, userID, sessionID, currentSessionID int64) error
+	RevokeOtherSessions(ctx context.Context, userID, currentSessionID int64) (int64, error)
+}
+
+// AdminService is the administration behaviour the handlers need.
+type AdminService interface {
+	ListUsers(ctx context.Context, page int) (*service.UserPage, error)
+}
+
+// Pinger reports database health.
+type Pinger interface {
+	PingContext(ctx context.Context) error
+}
+
+// Deps are the dependencies of the HTTP layer.
+type Deps struct {
+	Auth       AuthService
+	Account    AccountService
+	Admin      AdminService
+	Renderer   *render.Renderer
+	Cookie     middleware.SessionCookie
+	Logger     *slog.Logger
+	DB         Pinger
+	Production bool
+}
+
+// Handlers implements the application's HTTP endpoints.
+type Handlers struct {
+	Deps
+	flash flashCookie
+}
+
+func New(d Deps) *Handlers {
+	return &Handlers{Deps: d, flash: flashCookie{secure: d.Production}}
+}
+
+// page builds PageData with the current user and any pending flash message.
+func (h *Handlers) page(w http.ResponseWriter, r *http.Request, title string) *render.PageData {
+	return &render.PageData{
+		Title:       title,
+		CurrentUser: middleware.UserFrom(r.Context()),
+		Flash:       h.flash.pop(w, r),
+	}
+}
+
+func (h *Handlers) errorPage(w http.ResponseWriter, r *http.Request, status int, heading, message string) {
+	p := &render.PageData{Title: heading, CurrentUser: middleware.UserFrom(r.Context())}
+	p.Data = map[string]any{"Status": status, "Heading": heading, "Message": message}
+	h.Renderer.Render(w, status, "error", p)
+}
+
+// NotFound renders the 404 page.
+func (h *Handlers) NotFound(w http.ResponseWriter, r *http.Request) {
+	h.errorPage(w, r, http.StatusNotFound, "Page not found", "The page you are looking for does not exist.")
+}
+
+// Forbidden renders the 403 page.
+func (h *Handlers) Forbidden(w http.ResponseWriter, r *http.Request) {
+	h.errorPage(w, r, http.StatusForbidden, "Access denied", "You do not have permission to view this page.")
+}
+
+func (h *Handlers) badRequest(w http.ResponseWriter, r *http.Request) {
+	h.errorPage(w, r, http.StatusBadRequest, "Bad request", "The request could not be understood.")
+}
+
+func (h *Handlers) serverError(w http.ResponseWriter, r *http.Request, err error) {
+	h.Logger.ErrorContext(r.Context(), "internal error",
+		"err", err, "path", r.URL.Path, "request_id", middleware.RequestIDFrom(r.Context()))
+	h.errorPage(w, r, http.StatusInternalServerError, "Something went wrong",
+		"An unexpected error occurred. Please try again shortly.")
+}
+
+// parseForm limits the body size and parses a URL-encoded form.
+func parseForm(w http.ResponseWriter, r *http.Request) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	return r.ParseForm()
+}
+
+// safeRedirectPath returns p if it is a local path, otherwise "". This
+// prevents open redirects via the ?next= parameter.
+func safeRedirectPath(p string) string {
+	if p == "" || p[0] != '/' || strings.HasPrefix(p, "//") || strings.HasPrefix(p, "/\\") {
+		return ""
+	}
+	if strings.ContainsAny(p, "\r\n\t") {
+		return ""
+	}
+	return p
+}
+
+func clientInfo(r *http.Request) service.ClientInfo {
+	return service.ClientInfo{IPAddress: middleware.ClientIP(r), UserAgent: r.UserAgent()}
+}
