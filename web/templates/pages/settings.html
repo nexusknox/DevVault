@@ -1,0 +1,116 @@
+{{define "content"}}
+<h1 class="h3 mb-4">Account settings</h1>
+
+<div class="row g-4">
+    <div class="col-lg-3">
+        <nav class="list-group small sticky-lg-top settings-nav" aria-label="Settings sections">
+            <a class="list-group-item list-group-item-action" href="#profile">Profile</a>
+            <a class="list-group-item list-group-item-action" href="#password">Password</a>
+            <a class="list-group-item list-group-item-action" href="#sessions">Sessions</a>
+        </nav>
+    </div>
+
+    <div class="col-lg-9 d-grid gap-4">
+        <section class="card" id="profile">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Profile</h2>
+                <form method="post" action="/settings/profile" novalidate>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="username">Username</label>
+                            <input class="form-control font-monospace" id="username" type="text"
+                                   value="{{.CurrentUser.Username}}" disabled readonly>
+                            <div class="form-text">Usernames cannot be changed.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="email">Email</label>
+                            <input class="form-control" id="email" type="email" value="{{.CurrentUser.Email}}" disabled readonly>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="full_name">Full name</label>
+                            <input class="form-control{{if index .Errors "full_name"}} is-invalid{{end}}" id="full_name"
+                                   name="full_name" type="text" maxlength="100" autocomplete="name"
+                                   value="{{index .Form "full_name"}}">
+                            {{template "fieldError" (index .Errors "full_name")}}
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="bio">Bio</label>
+                            <textarea class="form-control{{if index .Errors "bio"}} is-invalid{{end}}" id="bio" name="bio"
+                                      rows="3" maxlength="500">{{index .Form "bio"}}</textarea>
+                            {{template "fieldError" (index .Errors "bio")}}
+                        </div>
+                    </div>
+                    <button class="btn btn-success mt-3" type="submit">Save profile</button>
+                </form>
+            </div>
+        </section>
+
+        <section class="card" id="password">
+            <div class="card-body">
+                <h2 class="h5 mb-1">Change password</h2>
+                <p class="text-body-secondary small">Changing your password signs you out on every other device.</p>
+                <form method="post" action="/settings/password" novalidate>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label" for="current_password">Current password</label>
+                            <input class="form-control{{if index .Errors "current_password"}} is-invalid{{end}}"
+                                   id="current_password" name="current_password" type="password"
+                                   autocomplete="current-password" required>
+                            {{template "fieldError" (index .Errors "current_password")}}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="new_password">New password</label>
+                            <input class="form-control{{if index .Errors "new_password"}} is-invalid{{end}}"
+                                   id="new_password" name="new_password" type="password" minlength="8"
+                                   autocomplete="new-password" required>
+                            {{template "fieldError" (index .Errors "new_password")}}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="confirm_password">Confirm new password</label>
+                            <input class="form-control{{if index .Errors "confirm_password"}} is-invalid{{end}}"
+                                   id="confirm_password" name="confirm_password" type="password"
+                                   autocomplete="new-password" required>
+                            {{template "fieldError" (index .Errors "confirm_password")}}
+                        </div>
+                    </div>
+                    <button class="btn btn-success mt-3" type="submit">Update password</button>
+                </form>
+            </div>
+        </section>
+
+        <section class="card" id="sessions">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <h2 class="h5 mb-0">Active sessions</h2>
+                    {{if gt (len .Data.Sessions) 1}}
+                        <form method="post" action="/settings/sessions/revoke-others">
+                            <button class="btn btn-outline-danger btn-sm" type="submit">Sign out all other sessions</button>
+                        </form>
+                    {{end}}
+                </div>
+                <ul class="list-group">
+                    {{$current := .Data.CurrentSessionID}}
+                    {{range .Data.Sessions}}
+                        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <div class="small">
+                                <div class="fw-semibold text-truncate session-agent">{{if .UserAgent}}{{.UserAgent}}{{else}}Unknown device{{end}}</div>
+                                <div class="text-body-secondary">
+                                    {{if .IPAddress}}<span class="font-monospace">{{.IPAddress}}</span> · {{end}}
+                                    signed in {{date .CreatedAt}} · active {{ago .LastSeenAt}}
+                                </div>
+                            </div>
+                            {{if eq .ID $current}}
+                                <span class="badge text-bg-success">This device</span>
+                            {{else}}
+                                <form method="post" action="/settings/sessions/{{.ID}}/revoke">
+                                    <button class="btn btn-outline-secondary btn-sm" type="submit">Sign out</button>
+                                </form>
+                            {{end}}
+                        </li>
+                    {{end}}
+                </ul>
+            </div>
+        </section>
+    </div>
+</div>
+{{end}}

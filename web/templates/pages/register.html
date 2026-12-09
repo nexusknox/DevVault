@@ -1,0 +1,57 @@
+{{define "content"}}
+<div class="row justify-content-center">
+    <div class="col-md-7 col-lg-5">
+        <div class="card">
+            <div class="card-body p-4">
+                <h1 class="h3 mb-3">Create your account</h1>
+                <form method="post" action="/register" novalidate>
+                    <div class="mb-3">
+                        <label class="form-label" for="username">Username</label>
+                        <div class="input-group has-validation">
+                            <span class="input-group-text font-monospace">@</span>
+                            <input class="form-control font-monospace{{if index .Errors "username"}} is-invalid{{end}}"
+                                   id="username" name="username" type="text" maxlength="39" autocomplete="username"
+                                   required value="{{index .Form "username"}}" aria-describedby="usernameHelp">
+                        </div>
+                        <div id="usernameHelp" class="form-text">3–39 characters: letters, numbers and single hyphens.</div>
+                        {{template "fieldError" (index .Errors "username")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="email">Email</label>
+                        <input class="form-control{{if index .Errors "email"}} is-invalid{{end}}" id="email"
+                               name="email" type="email" maxlength="254" autocomplete="email" required
+                               value="{{index .Form "email"}}">
+                        {{template "fieldError" (index .Errors "email")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="full_name">Full name <span class="text-body-secondary small">(optional)</span></label>
+                        <input class="form-control{{if index .Errors "full_name"}} is-invalid{{end}}" id="full_name"
+                               name="full_name" type="text" maxlength="100" autocomplete="name"
+                               value="{{index .Form "full_name"}}">
+                        {{template "fieldError" (index .Errors "full_name")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="password">Password</label>
+                        <input class="form-control{{if index .Errors "password"}} is-invalid{{end}}" id="password"
+                               name="password" type="password" minlength="8" autocomplete="new-password" required
+                               aria-describedby="passwordHelp">
+                        <div id="passwordHelp" class="form-text">At least 8 characters, including a letter and a number.</div>
+                        {{template "fieldError" (index .Errors "password")}}
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label" for="confirm_password">Confirm password</label>
+                        <input class="form-control{{if index .Errors "confirm_password"}} is-invalid{{end}}"
+                               id="confirm_password" name="confirm_password" type="password"
+                               autocomplete="new-password" required>
+                        {{template "fieldError" (index .Errors "confirm_password")}}
+                    </div>
+                    <button class="btn btn-success w-100" type="submit">Create account</button>
+                </form>
+                <p class="text-center text-body-secondary small mt-3 mb-0">
+                    Already have an account? <a href="/login">Log in</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

@@ -1,0 +1,44 @@
+{{define "nav"}}
+<nav class="navbar navbar-expand-md navbar-dark bg-dark border-bottom border-secondary-subtle">
+    <div class="container">
+        <a class="navbar-brand fw-semibold font-monospace" href="/">&lt;DevVault/&gt;</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav"
+                aria-controls="mainNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="mainNav">
+            {{with .CurrentUser}}
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                    {{if can . "admin.access"}}
+                        <li class="nav-item"><a class="nav-link" href="/admin/users">Admin</a></li>
+                    {{end}}
+                </ul>
+                <div class="dropdown">
+                    <button class="btn btn-outline-light btn-sm dropdown-toggle" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false">
+                        <span class="font-monospace">@{{.Username}}</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li><span class="dropdown-item-text small text-body-secondary">Signed in as <strong>{{.DisplayName}}</strong></span></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="/dashboard">Dashboard</a></li>
+                        <li><a class="dropdown-item" href="/settings">Account settings</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li>
+                            <form method="post" action="/logout">
+                                <button type="submit" class="dropdown-item">Log out</button>
+                            </form>
+                        </li>
+                    </ul>
+                </div>
+            {{else}}
+                <ul class="navbar-nav ms-auto align-items-md-center gap-md-2">
+                    <li class="nav-item"><a class="nav-link" href="/login">Log in</a></li>
+                    <li class="nav-item"><a class="btn btn-success btn-sm" href="/register">Sign up</a></li>
+                </ul>
+            {{end}}
+        </div>
+    </div>
+</nav>
+{{end}}

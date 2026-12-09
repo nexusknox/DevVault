@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-4">
+        <div class="card">
+            <div class="card-body p-4">
+                <h1 class="h3 mb-3">Log in to DevVault</h1>
+                <form method="post" action="/login" novalidate>
+                    <input type="hidden" name="next" value="{{index .Form "next"}}">
+                    <div class="mb-3">
+                        <label class="form-label" for="login">Username or email</label>
+                        <input class="form-control" id="login" name="login" type="text" autocomplete="username"
+                               required autofocus value="{{index .Form "login"}}">
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label" for="password">Password</label>
+                        <input class="form-control" id="password" name="password" type="password"
+                               autocomplete="current-password" required>
+                    </div>
+                    <button class="btn btn-success w-100" type="submit">Log in</button>
+                </form>
+                <p class="text-center text-body-secondary small mt-3 mb-0">
+                    New to DevVault? <a href="/register">Create an account</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

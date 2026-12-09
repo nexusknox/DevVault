@@ -1,0 +1,42 @@
+{{define "content"}}
+{{$u := .CurrentUser}}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+    <div class="avatar" aria-hidden="true">{{slice $u.Username 0 1}}</div>
+    <div>
+        <h1 class="h3 mb-0">{{$u.DisplayName}}</h1>
+        <div class="text-body-secondary font-monospace">@{{$u.Username}}</div>
+    </div>
+    <a href="/settings" class="btn btn-outline-secondary btn-sm ms-auto">Edit profile</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">About</h2>
+                {{if $u.Bio}}
+                    <p class="mb-0 bio">{{$u.Bio}}</p>
+                {{else}}
+                    <p class="text-body-secondary mb-0">You haven't written a bio yet.
+                        <a href="/settings">Tell your team about yourself</a>.</p>
+                {{end}}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">Account</h2>
+                <dl class="row small mb-0">
+                    <dt class="col-5 text-body-secondary fw-normal">Email</dt><dd class="col-7 text-break">{{$u.Email}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Role</dt><dd class="col-7">{{$u.Role.Label}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Joined</dt><dd class="col-7">{{date $u.CreatedAt}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Last login</dt><dd class="col-7">{{datetime $u.LastLoginAt}}</dd>
+                    <dt class="col-5 text-body-secondary fw-normal">Active sessions</dt>
+                    <dd class="col-7"><a href="/settings#sessions">{{.Data.ActiveSessions}}</a></dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

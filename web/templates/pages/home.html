@@ -1,0 +1,53 @@
+{{define "content"}}
+<section class="py-5">
+    <div class="row align-items-center g-5">
+        <div class="col-lg-7">
+            <h1 class="display-5 fw-bold">Where teams review code together</h1>
+            <p class="lead text-body-secondary">
+                DevVault brings projects, source files, pull requests, code review and issue tracking into one
+                place, so your team can discuss changes line by line and ship with confidence.
+            </p>
+            <div class="d-flex gap-2 mt-4">
+                {{if .CurrentUser}}
+                    <a href="/dashboard" class="btn btn-success btn-lg px-4">Open your dashboard</a>
+                {{else}}
+                    <a href="/register" class="btn btn-success btn-lg px-4">Create a free account</a>
+                    <a href="/login" class="btn btn-outline-secondary btn-lg px-4">Log in</a>
+                {{end}}
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <pre class="code-sample mb-0"><code><span class="text-success">+ func Approve(pr *PullRequest) error {</span>
+<span class="text-success">+     if pr.Status == Closed {</span>
+<span class="text-success">+         return ErrClosed</span>
+<span class="text-success">+     }</span>
+<span class="text-danger">- // TODO: validate reviewer</span>
+  <span class="text-info">💬 Looks good, ship it!</span></code></pre>
+        </div>
+    </div>
+</section>
+
+<section class="row g-4 py-4">
+    <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h5">Projects &amp; repositories</h2>
+            <p class="text-body-secondary mb-0">Organize code by project, browse files, and keep every version of
+                every file with a full change history.</p>
+        </div></div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h5">Pull requests &amp; reviews</h2>
+            <p class="text-body-secondary mb-0">Propose changes, compare versions side by side, comment on specific
+                lines, and approve or request changes.</p>
+        </div></div>
+    </div>
+    <div class="col-md-4">
+        <div class="card h-100"><div class="card-body">
+            <h2 class="h5">Teams &amp; issues</h2>
+            <p class="text-body-secondary mb-0">Invite your organization, control who can see what, and track work
+                with issues, labels and milestones.</p>
+        </div></div>
+    </div>
+</section>
+{{end}}
