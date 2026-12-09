@@ -265,6 +265,6 @@ func createAdmin(ctx context.Context, cfg *config.Config, db *sql.DB, logger *sl
 	if err != nil {
 		return err
 	}
-	fmt.Printf("created administrator %s (id %d)\n", u.Email, u.ID)
+	fmt.Printf("created administrator @%s <%s> (id %d)\n", u.Username, u.Email, u.ID)
 	return nil
 }
