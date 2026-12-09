@@ -1,0 +1,22 @@
+# Binaries
+/bin/
+/devvault
+*.exe
+*.test
+*.out
+coverage.*
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# File storage
+/storage/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
