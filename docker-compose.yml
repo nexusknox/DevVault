@@ -1,0 +1,23 @@
+# Local development database. The application itself runs on the host
+# with `make run`. Credentials here are for local use only.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: devvault-dev-postgres
+    environment:
+      POSTGRES_USER: devvault
+      POSTGRES_PASSWORD: devvault
+      POSTGRES_DB: devvault
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/10-create-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devvault -d devvault"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
