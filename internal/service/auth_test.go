@@ -17,6 +17,7 @@ import (
 
 type fixture struct {
 	auth     *service.AuthService
+	account  *service.AccountService
 	users    *testutil.MemoryUsers
 	sessions *testutil.MemorySessions
 	clock    *testutil.Clock
@@ -34,6 +35,7 @@ func newFixture(t *testing.T) fixture {
 	users, sessions := store.Users(), store.Sessions()
 	return fixture{
 		auth:     service.NewAuthService(users, sessions, hasher, time.Hour, logger, service.WithClock(clock.Now)),
+		account:  service.NewAccountService(users, sessions, hasher, logger, service.WithClock(clock.Now)),
 		users:    users,
 		sessions: sessions,
 		clock:    clock,
