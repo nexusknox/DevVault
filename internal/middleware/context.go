@@ -13,6 +13,7 @@ const (
 	sessionKey
 	requestIDKey
 	sessionExpiredKey
+	csrfTokenKey
 )
 
 // WithUser returns a context carrying the authenticated user.

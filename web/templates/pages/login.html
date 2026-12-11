@@ -5,6 +5,7 @@
             <div class="card-body p-4">
                 <h1 class="h3 mb-3">Log in to DevVault</h1>
                 <form method="post" action="/login" novalidate>
+                    {{template "csrf" $.CSRFToken}}
                     <input type="hidden" name="next" value="{{index .Form "next"}}">
                     <div class="mb-3">
                         <label class="form-label" for="login">Username or email</label>

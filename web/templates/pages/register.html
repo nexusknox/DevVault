@@ -5,6 +5,7 @@
             <div class="card-body p-4">
                 <h1 class="h3 mb-3">Create your account</h1>
                 <form method="post" action="/register" novalidate>
+                    {{template "csrf" $.CSRFToken}}
                     <div class="mb-3">
                         <label class="form-label" for="username">Username</label>
                         <div class="input-group has-validation">

@@ -27,6 +27,7 @@
                         <li><hr class="dropdown-divider"></li>
                         <li>
                             <form method="post" action="/logout">
+                                {{template "csrf" $.CSRFToken}}
                                 <button type="submit" class="dropdown-item">Log out</button>
                             </form>
                         </li>

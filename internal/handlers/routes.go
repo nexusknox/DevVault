@@ -47,6 +47,7 @@ func (h *Handlers) Routes(static fs.FS) http.Handler {
 		middleware.Recoverer(h.Logger),
 		middleware.SecurityHeaders(h.Production),
 		authMW.LoadUser,
+		h.csrf.Protect,
 	)
 }
 

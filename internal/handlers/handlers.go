@@ -54,16 +54,23 @@ type Deps struct {
 	Logger     *slog.Logger
 	DB         Pinger
 	Production bool
+	// SecretKey signs CSRF tokens.
+	SecretKey string
+	// MaxUploadBytes bounds multipart request bodies.
+	MaxUploadBytes int64
 }
 
 // Handlers implements the application's HTTP endpoints.
 type Handlers struct {
 	Deps
 	flash flashCookie
+	csrf  *middleware.CSRF
 }
 
 func New(d Deps) *Handlers {
-	return &Handlers{Deps: d, flash: flashCookie{secure: d.Production}}
+	h := &Handlers{Deps: d, flash: flashCookie{secure: d.Production}}
+	h.csrf = middleware.NewCSRF(d.SecretKey, d.Production, d.MaxUploadBytes, d.Logger, h.requestRejected)
+	return h
 }
 
 // page builds PageData with the current user and any pending flash message.
@@ -72,11 +79,13 @@ func (h *Handlers) page(w http.ResponseWriter, r *http.Request, title string) *r
 		Title:       title,
 		CurrentUser: middleware.UserFrom(r.Context()),
 		Flash:       h.flash.pop(w, r),
+		CSRFToken:   middleware.CSRFTokenFrom(r.Context()),
 	}
 }
 
 func (h *Handlers) errorPage(w http.ResponseWriter, r *http.Request, status int, heading, message string) {
-	p := &render.PageData{Title: heading, CurrentUser: middleware.UserFrom(r.Context())}
+	p := &render.PageData{Title: heading, CurrentUser: middleware.UserFrom(r.Context()),
+		CSRFToken: middleware.CSRFTokenFrom(r.Context())}
 	p.Data = map[string]any{"Status": status, "Heading": heading, "Message": message}
 	h.Renderer.Render(w, status, "error", p)
 }
@@ -89,6 +98,22 @@ func (h *Handlers) NotFound(w http.ResponseWriter, r *http.Request) {
 // Forbidden renders the 403 page.
 func (h *Handlers) Forbidden(w http.ResponseWriter, r *http.Request) {
 	h.errorPage(w, r, http.StatusForbidden, "Access denied", "You do not have permission to view this page.")
+}
+
+// requestRejected renders the error page for requests refused by the CSRF
+// middleware.
+func (h *Handlers) requestRejected(w http.ResponseWriter, r *http.Request, status int) {
+	switch status {
+	case http.StatusForbidden:
+		h.errorPage(w, r, status, "Form expired",
+			"This form could not be verified. Go back, reload the page and try again.")
+	case http.StatusRequestEntityTooLarge:
+		h.errorPage(w, r, status, "Upload too large", "The file you sent is too large.")
+	case http.StatusBadRequest:
+		h.badRequest(w, r)
+	default:
+		h.errorPage(w, r, status, "Something went wrong", "Please try again shortly.")
+	}
 }
 
 func (h *Handlers) badRequest(w http.ResponseWriter, r *http.Request) {

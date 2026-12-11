@@ -28,8 +28,11 @@ type okPinger struct{}
 
 func (okPinger) PingContext(context.Context) error { return nil }
 
+const testSecret = "test-secret-key-0123456789abcdef"
+
 type app struct {
 	url      string
+	csrf     *middleware.CSRF
 	users    *testutil.MemoryUsers
 	sessions *testutil.MemorySessions
 	clock    *testutil.Clock
@@ -52,17 +55,20 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	h := handlers.New(handlers.Deps{
-		Auth:     authSvc,
-		Account:  service.NewAccountService(users, sessions, hasher, logger, service.WithClock(clock.Now)),
-		Admin:    service.NewAdminService(users),
-		Renderer: renderer,
-		Cookie:   middleware.SessionCookie{Name: "devvault_session"},
-		Logger:   logger,
-		DB:       okPinger{},
+		Auth:           authSvc,
+		Account:        service.NewAccountService(users, sessions, hasher, logger, service.WithClock(clock.Now)),
+		Admin:          service.NewAdminService(users),
+		Renderer:       renderer,
+		Cookie:         middleware.SessionCookie{Name: "devvault_session"},
+		Logger:         logger,
+		DB:             okPinger{},
+		SecretKey:      testSecret,
+		MaxUploadBytes: 2 << 20,
 	})
 	srv := httptest.NewServer(h.Routes(web.Static()))
 	t.Cleanup(srv.Close)
-	return &app{url: srv.URL, users: users, sessions: sessions, clock: clock, authn: authSvc}
+	csrf := middleware.NewCSRF(testSecret, false, 0, logger, nil)
+	return &app{url: srv.URL, csrf: csrf, users: users, sessions: sessions, clock: clock, authn: authSvc}
 }
 
 // client returns an HTTP client with its own cookie jar that does not
@@ -103,8 +109,49 @@ func (a *app) get(t *testing.T, c *http.Client, path string) response {
 	return do(t, c, http.MethodGet, a.url+path, nil)
 }
 
+// post submits form like a browser would: it adds the CSRF token matching
+// the client's CSRF cookie (fetching a page first if the client has none)
+// unless the form already sets csrf_token.
 func (a *app) post(t *testing.T, c *http.Client, path string, form url.Values) response {
+	t.Helper()
+	if form == nil {
+		form = url.Values{}
+	}
+	if !form.Has("csrf_token") {
+		form = cloneValues(form)
+		form.Set("csrf_token", a.csrfToken(t, c))
+	}
 	return do(t, c, http.MethodPost, a.url+path, form)
+}
+
+func cloneValues(v url.Values) url.Values {
+	out := url.Values{}
+	for k, vs := range v {
+		out[k] = append([]string(nil), vs...)
+	}
+	return out
+}
+
+// csrfToken returns the form token for the client's CSRF cookie.
+func (a *app) csrfToken(t *testing.T, c *http.Client) string {
+	t.Helper()
+	u, _ := url.Parse(a.url)
+	find := func() string {
+		for _, ck := range c.Jar.Cookies(u) {
+			if ck.Name == middleware.CSRFCookieName {
+				return ck.Value
+			}
+		}
+		return ""
+	}
+	if find() == "" {
+		a.get(t, c, "/")
+	}
+	v := find()
+	if v == "" {
+		t.Fatal("no CSRF cookie issued")
+	}
+	return a.csrf.TokenFor(v)
 }
 
 func registerForm(username string) url.Values {
@@ -441,5 +488,38 @@ func TestPublicPagesAndNotFound(t *testing.T) {
 		if got := a.get(t, c, path).status; got != want {
 			t.Errorf("%s: status %d, want %d", path, got, want)
 		}
+	}
+}
+
+func TestCSRFProtection(t *testing.T) {
+	a := newApp(t)
+	a.signUp(t, "jane")
+
+	// A cross-site form post carries no token.
+	r := a.post(t, newClient(), "/login", url.Values{"login": {"jane"}, "password": {"secret123"}, "csrf_token": {""}})
+	if r.status != http.StatusForbidden || !strings.Contains(r.body, "Form expired") || r.location != "" {
+		t.Errorf("login without token: %d %q", r.status, r.location)
+	}
+
+	c := a.signUp(t, "victim")
+	forged := url.Values{"full_name": {"Hacked"}, "csrf_token": {a.csrf.TokenFor(strings.Repeat("A", 43))}}
+	if r := a.post(t, c, "/settings/profile", forged); r.status != http.StatusForbidden {
+		t.Errorf("profile with another browser's token: %d", r.status)
+	}
+	if r := a.post(t, c, "/logout", url.Values{"csrf_token": {"wrong"}}); r.status != http.StatusForbidden {
+		t.Errorf("logout with wrong token: %d", r.status)
+	}
+	if a.get(t, c, "/dashboard").status != http.StatusOK {
+		t.Error("forged logout must not end the session")
+	}
+	u, _ := a.users.GetByUsername(context.Background(), "victim")
+	if u.FullName == "Hacked" {
+		t.Error("forged profile update was applied")
+	}
+
+	// Rendered forms carry the token for this browser.
+	page := a.get(t, c, "/settings")
+	if !strings.Contains(page.body, `name="csrf_token" value="`+a.csrfToken(t, c)+`"`) {
+		t.Error("settings forms must embed the CSRF token")
 	}
 }

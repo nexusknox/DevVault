@@ -107,14 +107,16 @@ func serve(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Log
 	users := repository.NewUserRepository(db)
 	sessions := repository.NewSessionRepository(db)
 	h := handlers.New(handlers.Deps{
-		Auth:       authSvc,
-		Account:    service.NewAccountService(users, sessions, hasher, logger),
-		Admin:      service.NewAdminService(users),
-		Renderer:   renderer,
-		Cookie:     middleware.SessionCookie{Name: cfg.Session.CookieName, Secure: cfg.App.IsProduction()},
-		Logger:     logger,
-		DB:         db,
-		Production: cfg.App.IsProduction(),
+		Auth:           authSvc,
+		Account:        service.NewAccountService(users, sessions, hasher, logger),
+		Admin:          service.NewAdminService(users),
+		Renderer:       renderer,
+		Cookie:         middleware.SessionCookie{Name: cfg.Session.CookieName, Secure: cfg.App.IsProduction()},
+		Logger:         logger,
+		DB:             db,
+		Production:     cfg.App.IsProduction(),
+		SecretKey:      cfg.App.SecretKey,
+		MaxUploadBytes: cfg.Storage.MaxUploadSize,
 	})
 
 	scheduler := jobs.NewScheduler(logger)

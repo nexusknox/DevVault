@@ -42,13 +42,21 @@ func TestAllPagesRender(t *testing.T) {
 	}
 	for page, data := range pages {
 		t.Run(page, func(t *testing.T) {
+			data.CSRFToken = "tok123"
 			rec := httptest.NewRecorder()
 			r.Render(rec, http.StatusOK, page, data)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body)
 			}
-			if !strings.Contains(rec.Body.String(), "</html>") {
+			body := rec.Body.String()
+			if !strings.Contains(body, "</html>") {
 				t.Error("layout not rendered")
+			}
+			// Every POST form must carry the CSRF token.
+			forms := strings.Count(body, `method="post"`)
+			tokens := strings.Count(body, `name="csrf_token" value="tok123"`)
+			if forms != tokens {
+				t.Errorf("%d POST forms but %d CSRF fields", forms, tokens)
 			}
 		})
 	}

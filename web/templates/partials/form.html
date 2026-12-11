@@ -13,6 +13,10 @@
 {{end}}
 {{end}}
 
+{{/* csrf renders the hidden CSRF token field. Every POST form needs it.
+     Usage: {{template "csrf" $.CSRFToken}} */}}
+{{define "csrf"}}<input type="hidden" name="csrf_token" value="{{.}}">{{end}}
+
 {{/* fieldError renders the validation message for a field, if any.
      Usage: {{template "fieldError" (index .Errors "email")}} */}}
 {{define "fieldError"}}{{if .}}<div class="invalid-feedback d-block">{{.}}</div>{{end}}{{end}}
