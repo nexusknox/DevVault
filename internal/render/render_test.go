@@ -24,6 +24,27 @@ func newRenderer(t *testing.T) *render.Renderer {
 	return r
 }
 
+var (
+	org = models.Organization{ID: 3, Slug: "acme", DisplayName: "Acme <b>Corp</b>", Description: "We build",
+		Website: "https://acme.example", LogoKey: "org-logos/3-x.png", LogoContentType: "image/png"}
+	inv = models.Invitation{ID: 9, OrgSlug: "acme", OrgDisplayName: "Acme", InviterUsername: "jane", Role: models.OrgRoleAdmin,
+		Status: models.InvitationPending, ExpiresAt: time.Now().Add(time.Hour)}
+)
+
+func orgData(tab string) map[string]any {
+	return map[string]any{
+		"Tab":    tab,
+		"Access": &service.OrgAccess{Org: &org, Role: models.OrgRoleOwner},
+		"Members": []models.OrgMember{
+			{UserID: 1, Username: "jane", Role: models.OrgRoleOwner},
+			{UserID: 2, Username: "bob", Role: models.OrgRoleMember},
+		},
+		"Invitations":   []models.Invitation{inv},
+		"InviteLink":    "https://devvault.example/invitations/tok",
+		"InviteEmailed": false,
+	}
+}
+
 func TestAllPagesRender(t *testing.T) {
 	r := newRenderer(t)
 	user := &models.User{ID: 1, Username: "jane", Email: "jane@example.com", Role: models.RoleAdmin, Status: models.UserActive}
@@ -39,6 +60,16 @@ func TestAllPagesRender(t *testing.T) {
 		"settings":    {CurrentUser: user, Flash: "Saved", Data: map[string]any{"Sessions": sessions, "CurrentSessionID": int64(7)}},
 		"admin_users": {CurrentUser: user, Data: &service.UserPage{Users: []models.User{*user}, Total: 30, Page: 1, TotalPages: 2}},
 		"error":       {Data: map[string]any{"Status": 404, "Heading": "Not found", "Message": "x"}},
+		"orgs": {CurrentUser: user, Data: map[string]any{
+			"Memberships": []models.Membership{{Organization: org, Role: models.OrgRoleOwner, MemberCount: 2}},
+			"Invitations": []models.Invitation{inv},
+		}},
+		"org_new":      {CurrentUser: user, Errors: validation.Errors{"slug": "taken"}},
+		"org_show":     {CurrentUser: user, Data: orgData("overview")},
+		"org_members":  {CurrentUser: user, Data: orgData("members")},
+		"org_settings": {CurrentUser: user, Data: orgData("settings"), Errors: validation.Errors{"logo": "bad"}},
+		"invitations":  {CurrentUser: user, Data: []models.Invitation{inv}},
+		"invitation":   {CurrentUser: user, Data: map[string]any{"Invitation": &inv, "Expired": false}},
 	}
 	for page, data := range pages {
 		t.Run(page, func(t *testing.T) {
@@ -89,5 +120,23 @@ func TestRenderUnknownPage(t *testing.T) {
 	r.Render(rec, http.StatusOK, "nope", nil)
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d", rec.Code)
+	}
+}
+
+func TestOrgPagesEscapeAndHideActions(t *testing.T) {
+	r := newRenderer(t)
+	user := &models.User{ID: 2, Username: "bob", Status: models.UserActive, Role: models.RoleUser}
+	data := orgData("members")
+	data["Access"] = &service.OrgAccess{Org: &org, Role: models.OrgRoleMember}
+	rec := httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "org_members", &render.PageData{CurrentUser: user, Data: data})
+	body := rec.Body.String()
+	if strings.Contains(body, "<b>Corp</b>") {
+		t.Error("organization name must be escaped")
+	}
+	for _, hidden := range []string{"/orgs/acme/invitations\"", "/remove\"", "/role\"", "/orgs/acme/settings\""} {
+		if strings.Contains(body, hidden) {
+			t.Errorf("ordinary member sees %s action", hidden)
+		}
 	}
 }
