@@ -4,6 +4,7 @@ package validation
 
 import (
 	"net/mail"
+	"net/url"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -92,4 +93,17 @@ func PasswordProblem(password string) string {
 		return "Password must contain at least one letter and one number."
 	}
 	return ""
+}
+
+// IsWebURL reports whether s is an absolute http or https URL with a host
+// and no embedded credentials, at most 255 characters long.
+func IsWebURL(s string) bool {
+	if len(s) > 255 || strings.ContainsAny(s, " \t\r\n") {
+		return false
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.User != nil || u.Host == "" {
+		return false
+	}
+	return u.Scheme == "http" || u.Scheme == "https"
 }

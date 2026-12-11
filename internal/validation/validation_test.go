@@ -67,3 +67,34 @@ func TestUsernameProblem(t *testing.T) {
 		}
 	}
 }
+
+func TestOrgSlugProblem(t *testing.T) {
+	good := []string{"acme", "Acme-Labs", "go4it", strings.Repeat("a", 39)}
+	bad := []string{"", "ab", "-acme", "acme-", "a--b", "acme labs", "acme_labs", "orgs", "Settings", "invitations", strings.Repeat("a", 40)}
+	for _, s := range good {
+		if p := OrgSlugProblem(s); p != "" {
+			t.Errorf("OrgSlugProblem(%q) = %q, want ok", s, p)
+		}
+	}
+	for _, s := range bad {
+		if OrgSlugProblem(s) == "" {
+			t.Errorf("OrgSlugProblem(%q) accepted", s)
+		}
+	}
+}
+
+func TestIsWebURL(t *testing.T) {
+	good := []string{"https://acme.example", "http://acme.example/about?x=1"}
+	bad := []string{"", "acme.example", "javascript:alert(1)", "ftp://acme.example", "https://user:pw@acme.example",
+		"https://", "https://acme.example/a b", "https://" + strings.Repeat("a", 250) + ".com"}
+	for _, s := range good {
+		if !IsWebURL(s) {
+			t.Errorf("IsWebURL(%q) = false", s)
+		}
+	}
+	for _, s := range bad {
+		if IsWebURL(s) {
+			t.Errorf("IsWebURL(%q) = true", s)
+		}
+	}
+}
