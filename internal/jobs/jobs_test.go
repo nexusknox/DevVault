@@ -75,3 +75,21 @@ func TestSessionCleanupTask(t *testing.T) {
 		t.Error("cleaner not called")
 	}
 }
+
+type fakeExpirer struct{ calls atomic.Int32 }
+
+func (f *fakeExpirer) ExpireInvitations(context.Context) (int64, error) {
+	f.calls.Add(1)
+	return 2, nil
+}
+
+func TestInvitationExpiryTask(t *testing.T) {
+	e := &fakeExpirer{}
+	task := jobs.InvitationExpiryTask(e, time.Hour, testutil.DiscardLogger())
+	if task.Name != "invitation-expiry" || task.Interval != time.Hour {
+		t.Errorf("task = %+v", task)
+	}
+	if err := task.Run(context.Background()); err != nil || e.calls.Load() != 1 {
+		t.Errorf("run: %v, calls %d", err, e.calls.Load())
+	}
+}

@@ -108,3 +108,29 @@ func SessionCleanupTask(c SessionCleaner, interval time.Duration, logger *slog.L
 		},
 	}
 }
+
+// InvitationExpirer marks expired organization invitations.
+type InvitationExpirer interface {
+	ExpireInvitations(ctx context.Context) (int64, error)
+}
+
+// InvitationExpiryTask returns a task that marks pending invitations past
+// their expiry as expired, so they leave the pending lists and history
+// shows why they were never accepted.
+func InvitationExpiryTask(e InvitationExpirer, interval time.Duration, logger *slog.Logger) Task {
+	return Task{
+		Name:     "invitation-expiry",
+		Interval: interval,
+		Timeout:  time.Minute,
+		Run: func(ctx context.Context) error {
+			n, err := e.ExpireInvitations(ctx)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				logger.Info("invitations expired", "count", n)
+			}
+			return nil
+		},
+	}
+}
