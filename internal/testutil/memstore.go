@@ -39,16 +39,27 @@ func (c *Clock) Advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-// MemoryStore implements the user and session stores in memory.
+// MemoryStore implements the user, session and organization stores in
+// memory.
 type MemoryStore struct {
-	mu       sync.Mutex
-	nextID   int64
-	users    map[int64]*models.User
-	sessions map[int64]*models.Session
+	mu          sync.Mutex
+	txMu        sync.Mutex
+	nextID      int64
+	users       map[int64]*models.User
+	sessions    map[int64]*models.Session
+	orgs        map[int64]*models.Organization
+	members     map[memberKey]*models.OrgMember
+	invitations map[int64]*models.Invitation
 }
 
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{users: map[int64]*models.User{}, sessions: map[int64]*models.Session{}}
+	return &MemoryStore{
+		users:       map[int64]*models.User{},
+		sessions:    map[int64]*models.Session{},
+		orgs:        map[int64]*models.Organization{},
+		members:     map[memberKey]*models.OrgMember{},
+		invitations: map[int64]*models.Invitation{},
+	}
 }
 
 func (m *MemoryStore) id() int64 {
@@ -74,6 +85,11 @@ func (s *MemoryUsers) Create(_ context.Context, u *models.User) error {
 			return models.ErrDuplicateEmail
 		}
 		if strings.EqualFold(e.Username, u.Username) {
+			return models.ErrDuplicateUsername
+		}
+	}
+	for _, o := range s.m.orgs {
+		if strings.EqualFold(o.Slug, u.Username) {
 			return models.ErrDuplicateUsername
 		}
 	}
