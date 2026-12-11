@@ -1,0 +1,123 @@
+{{define "content"}}
+{{template "orgHeader" .Data}}
+{{$d := .Data}}
+{{$org := $d.Access.Org}}
+{{$me := .CurrentUser.ID}}
+
+{{if $d.InviteLink}}
+<div class="card border-success mb-4">
+    <div class="card-body">
+        <h2 class="h6">Invitation link</h2>
+        <p class="small text-body-secondary mb-2">
+            {{if $d.InviteEmailed}}We emailed this link to the invitee.{{else}}The invitation email could not be sent.{{end}}
+            They will also see the invitation in DevVault. The link is shown only once and works only for the invited account.
+        </p>
+        <input class="form-control font-monospace" type="text" readonly value="{{$d.InviteLink}}" aria-label="Invitation link" data-select-on-focus>
+    </div>
+</div>
+{{end}}
+
+<div class="card mb-4">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead><tr><th>Member</th><th>Role</th><th>Joined</th><th class="text-end">Actions</th></tr></thead>
+            <tbody>
+            {{range $d.Members}}
+                <tr>
+                    <td>{{.DisplayName}} <span class="text-body-secondary font-monospace small">@{{.Username}}</span></td>
+                    <td>
+                        {{if and ($d.Access.CanManage .) ($d.Access.Can "org.members.manage")}}
+                            <form class="d-flex gap-2" method="post" action="/orgs/{{$org.Slug}}/members/{{.UserID}}/role">
+                                {{template "csrf" $.CSRFToken}}
+                                {{$current := .Role}}
+                                <select class="form-select form-select-sm w-auto" name="role" aria-label="Role for @{{.Username}}">
+                                    {{range $d.Access.GrantableRoles}}
+                                        <option value="{{.}}"{{if eq . $current}} selected{{end}}>{{.Label}}</option>
+                                    {{end}}
+                                </select>
+                                <button class="btn btn-outline-secondary btn-sm" type="submit">Change</button>
+                            </form>
+                        {{else}}
+                            {{.Role.Label}}
+                        {{end}}
+                    </td>
+                    <td class="small">{{date .CreatedAt}}</td>
+                    <td class="text-end">
+                        {{if eq .UserID $me}}
+                            <form method="post" action="/orgs/{{$org.Slug}}/leave">
+                                {{template "csrf" $.CSRFToken}}
+                                <button class="btn btn-outline-danger btn-sm" type="submit">Leave</button>
+                            </form>
+                        {{else if $d.Access.CanManage .}}
+                            <form method="post" action="/orgs/{{$org.Slug}}/members/{{.UserID}}/remove">
+                                {{template "csrf" $.CSRFToken}}
+                                <button class="btn btn-outline-danger btn-sm" type="submit"
+                                        data-confirm="Remove @{{.Username}} from {{$org.DisplayName}}?">Remove</button>
+                            </form>
+                        {{end}}
+                    </td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{{if $d.Access.Can "org.invite"}}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <section class="card" id="invite">
+            <div class="card-body">
+                <h2 class="h5">Invite a member</h2>
+                <form method="post" action="/orgs/{{$org.Slug}}/invitations" novalidate>
+                    {{template "csrf" $.CSRFToken}}
+                    <div class="mb-3">
+                        <label class="form-label" for="invitee">Username or email</label>
+                        <input class="form-control{{if index .Errors "invitee"}} is-invalid{{end}}" id="invitee" name="invitee"
+                               type="text" maxlength="254" required value="{{index .Form "invitee"}}">
+                        <div class="form-text">The person must already have a DevVault account.</div>
+                        {{template "fieldError" (index .Errors "invitee")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="role">Role</label>
+                        {{$selected := index .Form "role"}}
+                        <select class="form-select{{if index .Errors "role"}} is-invalid{{end}}" id="role" name="role">
+                            {{range $d.Access.GrantableRoles}}
+                                <option value="{{.}}"{{if or (eq (print .) $selected) (and (not $selected) (eq (print .) "member"))}} selected{{end}}>{{.Label}}</option>
+                            {{end}}
+                        </select>
+                        {{template "fieldError" (index .Errors "role")}}
+                    </div>
+                    <button class="btn btn-success" type="submit">Send invitation</button>
+                </form>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-7">
+        <section class="card">
+            <div class="card-body">
+                <h2 class="h5">Pending invitations</h2>
+                <ul class="list-group list-group-flush">
+                    {{range $d.Invitations}}
+                        <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 px-0">
+                            <div class="small">
+                                <span class="font-monospace">@{{.InviteeUsername}}</span> as {{.Role.Label}}
+                                <div class="text-body-secondary">
+                                    {{if .InviterUsername}}by @{{.InviterUsername}} · {{end}}expires {{date .ExpiresAt}}
+                                </div>
+                            </div>
+                            <form method="post" action="/orgs/{{$org.Slug}}/invitations/{{.ID}}/cancel">
+                                {{template "csrf" $.CSRFToken}}
+                                <button class="btn btn-outline-secondary btn-sm" type="submit">Cancel</button>
+                            </form>
+                        </li>
+                    {{else}}
+                        <li class="list-group-item text-body-secondary px-0">No pending invitations.</li>
+                    {{end}}
+                </ul>
+            </div>
+        </section>
+    </div>
+</div>
+{{end}}
+{{end}}

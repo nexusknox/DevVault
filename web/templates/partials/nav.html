@@ -10,6 +10,7 @@
             {{with .CurrentUser}}
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/orgs">Organizations</a></li>
                     {{if can . "admin.access"}}
                         <li class="nav-item"><a class="nav-link" href="/admin/users">Admin</a></li>
                     {{end}}
@@ -23,6 +24,8 @@
                         <li><span class="dropdown-item-text small text-body-secondary">Signed in as <strong>{{.DisplayName}}</strong></span></li>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="/dashboard">Dashboard</a></li>
+                        <li><a class="dropdown-item" href="/orgs">Your organizations</a></li>
+                        <li><a class="dropdown-item" href="/invitations">Invitations</a></li>
                         <li><a class="dropdown-item" href="/settings">Account settings</a></li>
                         <li><hr class="dropdown-divider"></li>
                         <li>

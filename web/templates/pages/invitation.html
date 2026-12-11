@@ -1,0 +1,27 @@
+{{define "content"}}
+{{$inv := .Data.Invitation}}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card">
+            <div class="card-body p-4 text-center">
+                <h1 class="h4 mb-2">Join {{$inv.OrgDisplayName}}</h1>
+                <p class="font-monospace text-body-secondary">@{{$inv.OrgSlug}}</p>
+                {{if .Data.Expired}}
+                    <div class="alert alert-warning">This invitation has expired. Ask an owner or administrator to invite you again.</div>
+                {{else if ne (print $inv.Status) "pending"}}
+                    <div class="alert alert-secondary">This invitation is no longer pending (it was {{$inv.Status}}).</div>
+                {{else}}
+                    <p>
+                        {{if $inv.InviterUsername}}<span class="font-monospace">@{{$inv.InviterUsername}}</span> invited you{{else}}You were invited{{end}}
+                        to join as <strong>{{$inv.Role.Label}}</strong>.
+                    </p>
+                    <p class="small text-body-secondary">Expires {{datetime (ptr $inv.ExpiresAt)}}</p>
+                    <div class="d-flex justify-content-center">
+                        {{template "invitationActions" (dict "Invitation" $inv "CSRFToken" $.CSRFToken)}}
+                    </div>
+                {{end}}
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

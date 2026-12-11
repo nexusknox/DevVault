@@ -1,0 +1,41 @@
+{{define "content"}}
+{{template "orgHeader" .Data}}
+{{$org := .Data.Access.Org}}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">About</h2>
+                {{if $org.Description}}
+                    <p class="bio">{{$org.Description}}</p>
+                {{else}}
+                    <p class="text-body-secondary">No description yet.</p>
+                {{end}}
+                {{if $org.Website}}
+                    <p class="mb-0"><a href="{{$org.Website}}" rel="nofollow noopener noreferrer" target="_blank">{{$org.Website}}</a></p>
+                {{end}}
+                <p class="small text-body-secondary mt-3 mb-0">Created {{date $org.CreatedAt}}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <h2 class="h5">People</h2>
+                <ul class="list-unstyled mb-3">
+                    {{range .Data.Members}}
+                        <li class="d-flex justify-content-between py-1">
+                            <span>{{.DisplayName}} <span class="text-body-secondary font-monospace small">@{{.Username}}</span></span>
+                            <span class="badge text-bg-light">{{.Role.Label}}</span>
+                        </li>
+                    {{end}}
+                </ul>
+                <form method="post" action="/orgs/{{$org.Slug}}/leave">
+                    {{template "csrf" $.CSRFToken}}
+                    <button class="btn btn-outline-danger btn-sm" type="submit">Leave organization</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

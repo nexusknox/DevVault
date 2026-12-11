@@ -9,6 +9,13 @@
     <a href="/settings" class="btn btn-outline-secondary btn-sm ms-auto">Edit profile</a>
 </div>
 
+{{with .Data.Invitations}}
+<div class="alert alert-info d-flex justify-content-between align-items-center">
+    <span>You have {{len .}} pending organization invitation{{if gt (len .) 1}}s{{end}}.</span>
+    <a class="btn btn-outline-primary btn-sm" href="/invitations">Review</a>
+</div>
+{{end}}
+
 <div class="row g-4">
     <div class="col-lg-8">
         <div class="card h-100">
@@ -37,6 +44,25 @@
                 </dl>
             </div>
         </div>
+    </div>
+</div>
+
+<div class="card mt-4">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="h5 mb-0">Organizations</h2>
+            <a class="btn btn-outline-success btn-sm" href="/orgs/new">New organization</a>
+        </div>
+        <ul class="list-unstyled mb-0">
+            {{range .Data.Memberships}}
+                <li class="py-1">
+                    <a href="/orgs/{{.Organization.Slug}}">{{.Organization.DisplayName}}</a>
+                    <span class="text-body-secondary small">· {{.Role.Label}}</span>
+                </li>
+            {{else}}
+                <li class="text-body-secondary">You are not a member of any organization yet.</li>
+            {{end}}
+        </ul>
     </div>
 </div>
 {{end}}

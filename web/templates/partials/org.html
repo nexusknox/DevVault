@@ -1,0 +1,74 @@
+{{/* orgLogo renders an organization's logo, or its initial when it has
+     none. Usage: {{template "orgLogo" .Organization}} */}}
+{{define "orgLogo"}}
+{{if .HasLogo}}
+    <img class="org-logo" src="/orgs/{{.Slug}}/logo?v={{.UpdatedAt.Unix}}" alt="{{.DisplayName}} logo" width="48" height="48">
+{{else}}
+    <div class="org-logo org-logo-placeholder" aria-hidden="true">{{slice .Slug 0 1}}</div>
+{{end}}
+{{end}}
+
+{{/* orgHeader renders the organization name and tabs.
+     Usage: {{template "orgHeader" .Data}} with an OrgPageData. */}}
+{{define "orgHeader"}}
+{{$org := .Access.Org}}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+    {{template "orgLogo" $org}}
+    <div>
+        <h1 class="h3 mb-0">{{$org.DisplayName}}</h1>
+        <div class="text-body-secondary font-monospace">@{{$org.Slug}}</div>
+    </div>
+    <span class="badge text-bg-secondary ms-auto">Your role: {{.Access.Role.Label}}</span>
+</div>
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "overview"}} active" aria-current="page{{end}}" href="/orgs/{{$org.Slug}}">Overview</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "members"}} active" aria-current="page{{end}}" href="/orgs/{{$org.Slug}}/members">
+            Members <span class="badge text-bg-light">{{len .Members}}</span></a>
+    </li>
+    {{if .Access.Can "org.edit"}}
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "settings"}} active" aria-current="page{{end}}" href="/orgs/{{$org.Slug}}/settings">Settings</a>
+    </li>
+    {{end}}
+</ul>
+{{end}}
+
+{{/* orgProfileFields renders the editable organization profile fields. */}}
+{{define "orgProfileFields"}}
+<div class="mb-3">
+    <label class="form-label" for="display_name">Display name</label>
+    <input class="form-control{{if index .Errors "display_name"}} is-invalid{{end}}" id="display_name" name="display_name"
+           type="text" maxlength="100" value="{{index .Form "display_name"}}">
+    {{template "fieldError" (index .Errors "display_name")}}
+</div>
+<div class="mb-3">
+    <label class="form-label" for="description">Description <span class="text-body-secondary small">(optional)</span></label>
+    <textarea class="form-control{{if index .Errors "description"}} is-invalid{{end}}" id="description" name="description"
+              rows="3" maxlength="500">{{index .Form "description"}}</textarea>
+    {{template "fieldError" (index .Errors "description")}}
+</div>
+<div class="mb-3">
+    <label class="form-label" for="website">Website <span class="text-body-secondary small">(optional)</span></label>
+    <input class="form-control{{if index .Errors "website"}} is-invalid{{end}}" id="website" name="website"
+           type="url" maxlength="255" placeholder="https://example.com" value="{{index .Form "website"}}">
+    {{template "fieldError" (index .Errors "website")}}
+</div>
+{{end}}
+
+{{/* invitationActions renders accept and decline buttons.
+     Usage: {{template "invitationActions" (dict "Invitation" . "CSRFToken" $.CSRFToken)}} */}}
+{{define "invitationActions"}}
+<div class="d-flex gap-2">
+    <form method="post" action="/invitations/{{.Invitation.ID}}/accept">
+        {{template "csrf" .CSRFToken}}
+        <button class="btn btn-success btn-sm" type="submit">Accept</button>
+    </form>
+    <form method="post" action="/invitations/{{.Invitation.ID}}/decline">
+        {{template "csrf" .CSRFToken}}
+        <button class="btn btn-outline-secondary btn-sm" type="submit">Decline</button>
+    </form>
+</div>
+{{end}}

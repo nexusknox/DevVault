@@ -1,0 +1,59 @@
+{{define "content"}}
+{{template "orgHeader" .Data}}
+{{$org := .Data.Access.Org}}
+<div class="d-grid gap-4">
+    <section class="card" id="profile">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Profile</h2>
+            <form method="post" action="/orgs/{{$org.Slug}}/settings" novalidate>
+                {{template "csrf" $.CSRFToken}}
+                {{template "orgProfileFields" .}}
+                <button class="btn btn-success" type="submit">Save profile</button>
+            </form>
+        </div>
+    </section>
+
+    <section class="card" id="logo">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Logo</h2>
+            <div class="d-flex align-items-center gap-3 mb-3">
+                {{template "orgLogo" $org}}
+                {{if $org.HasLogo}}
+                    <form method="post" action="/orgs/{{$org.Slug}}/logo/delete">
+                        {{template "csrf" $.CSRFToken}}
+                        <button class="btn btn-outline-secondary btn-sm" type="submit">Remove logo</button>
+                    </form>
+                {{end}}
+            </div>
+            <form method="post" action="/orgs/{{$org.Slug}}/logo" enctype="multipart/form-data" novalidate>
+                {{template "csrf" $.CSRFToken}}
+                <div class="mb-3">
+                    <label class="form-label" for="logo-file">Upload a new logo</label>
+                    <input class="form-control{{if index .Errors "logo"}} is-invalid{{end}}" id="logo-file" name="logo"
+                           type="file" accept="image/png,image/jpeg,image/gif" required>
+                    <div class="form-text">PNG, JPEG or GIF, at most 1 MB and 4096×4096 pixels.</div>
+                    {{template "fieldError" (index .Errors "logo")}}
+                </div>
+                <button class="btn btn-success" type="submit">Upload logo</button>
+            </form>
+        </div>
+    </section>
+
+    {{if .Data.Access.Can "org.delete"}}
+    <section class="card border-danger" id="delete">
+        <div class="card-body">
+            <h2 class="h5 text-danger">Delete organization</h2>
+            <p class="small text-body-secondary">This removes the organization, its memberships and invitations. It cannot be undone.</p>
+            <form method="post" action="/orgs/{{$org.Slug}}/delete" novalidate>
+                {{template "csrf" $.CSRFToken}}
+                <label class="form-label" for="confirm">Type <code>{{$org.Slug}}</code> to confirm</label>
+                <input class="form-control mb-3{{if index .Errors "confirm"}} is-invalid{{end}}" id="confirm" name="confirm"
+                       type="text" autocomplete="off" required>
+                {{template "fieldError" (index .Errors "confirm")}}
+                <button class="btn btn-danger" type="submit">Delete this organization</button>
+            </form>
+        </div>
+    </section>
+    {{end}}
+</div>
+{{end}}

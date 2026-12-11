@@ -1,0 +1,19 @@
+{{define "content"}}
+<h1 class="h3 mb-3">Invitations</h1>
+<div class="list-group">
+    {{range .Data}}
+        <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <div><strong>{{.OrgDisplayName}}</strong> <span class="font-monospace text-body-secondary">@{{.OrgSlug}}</span></div>
+                <div class="small text-body-secondary">
+                    {{if .InviterUsername}}@{{.InviterUsername}} invited you{{else}}You were invited{{end}}
+                    as {{.Role.Label}} · expires {{date .ExpiresAt}}
+                </div>
+            </div>
+            {{template "invitationActions" (dict "Invitation" . "CSRFToken" $.CSRFToken)}}
+        </div>
+    {{else}}
+        <div class="list-group-item text-center text-body-secondary py-4">You have no pending invitations.</div>
+    {{end}}
+</div>
+{{end}}

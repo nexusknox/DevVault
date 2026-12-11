@@ -1,0 +1,31 @@
+{{define "content"}}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <div class="card">
+            <div class="card-body p-4">
+                <h1 class="h3 mb-3">Create an organization</h1>
+                <form method="post" action="/orgs" novalidate>
+                    {{template "csrf" $.CSRFToken}}
+                    {{template "orgNameField" .}}
+                    {{template "orgProfileFields" .}}
+                    <button class="btn btn-success mt-3" type="submit">Create organization</button>
+                    <a class="btn btn-link mt-3" href="/orgs">Cancel</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}
+
+{{define "orgNameField"}}
+<div class="mb-3">
+    <label class="form-label" for="slug">Organization name</label>
+    <div class="input-group has-validation">
+        <span class="input-group-text font-monospace">@</span>
+        <input class="form-control font-monospace{{if index .Errors "slug"}} is-invalid{{end}}" id="slug" name="slug"
+               type="text" maxlength="39" required autofocus value="{{index .Form "slug"}}" aria-describedby="slugHelp">
+    </div>
+    <div id="slugHelp" class="form-text">Used in URLs and cannot be changed. 3–39 characters: letters, numbers and single hyphens.</div>
+    {{template "fieldError" (index .Errors "slug")}}
+</div>
+{{end}}
