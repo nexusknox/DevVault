@@ -26,10 +26,12 @@ import (
 	"github.com/nexusknox/devvault/internal/handlers"
 	"github.com/nexusknox/devvault/internal/jobs"
 	"github.com/nexusknox/devvault/internal/logging"
+	"github.com/nexusknox/devvault/internal/mail"
 	"github.com/nexusknox/devvault/internal/middleware"
 	"github.com/nexusknox/devvault/internal/render"
 	"github.com/nexusknox/devvault/internal/repository"
 	"github.com/nexusknox/devvault/internal/service"
+	"github.com/nexusknox/devvault/internal/storage"
 	"github.com/nexusknox/devvault/migrations"
 	"github.com/nexusknox/devvault/web"
 )
@@ -106,10 +108,29 @@ func serve(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Log
 	}
 	users := repository.NewUserRepository(db)
 	sessions := repository.NewSessionRepository(db)
+
+	files, err := storage.OpenLocal(cfg.Storage.Root)
+	if err != nil {
+		return err
+	}
+	defer files.Close()
+	orgSvc := service.NewOrgService(
+		repository.NewOrganizationRepository(db),
+		func(ctx context.Context, fn func(service.OrgStore) error) error {
+			return repository.WithTx(ctx, db, func(tx *sql.Tx) error {
+				return fn(repository.NewOrganizationRepository(tx))
+			})
+		},
+		users, files, newMailer(cfg, logger),
+		service.OrgConfig{BaseURL: cfg.App.BaseURL, InvitationTTL: cfg.Org.InvitationTTL},
+		logger,
+	)
+
 	h := handlers.New(handlers.Deps{
 		Auth:           authSvc,
 		Account:        service.NewAccountService(users, sessions, hasher, logger),
 		Admin:          service.NewAdminService(users),
+		Orgs:           orgSvc,
 		Renderer:       renderer,
 		Cookie:         middleware.SessionCookie{Name: cfg.Session.CookieName, Secure: cfg.App.IsProduction()},
 		Logger:         logger,
@@ -121,6 +142,7 @@ func serve(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Log
 
 	scheduler := jobs.NewScheduler(logger)
 	scheduler.Add(jobs.SessionCleanupTask(authSvc, cfg.Session.CleanupInterval, logger))
+	scheduler.Add(jobs.InvitationExpiryTask(orgSvc, cfg.Session.CleanupInterval, logger))
 	scheduler.Start(ctx)
 
 	srv := &http.Server{
@@ -158,6 +180,23 @@ func serve(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Log
 	scheduler.Wait()
 	logger.Info("server stopped")
 	return nil
+}
+
+// newMailer returns an SMTP sender when SMTP is configured, otherwise a
+// sender that logs messages. Message bodies (which contain invitation
+// links) are only logged in development.
+func newMailer(cfg *config.Config, logger *slog.Logger) mail.Sender {
+	if cfg.SMTP.Enabled() {
+		return &mail.SMTPSender{
+			Host: cfg.SMTP.Host, Port: cfg.SMTP.Port,
+			Username: cfg.SMTP.Username, Password: cfg.SMTP.Password,
+			From: cfg.SMTP.From,
+		}
+	}
+	if cfg.App.IsProduction() {
+		logger.Warn("SMTP is not configured; invitation emails will not be sent")
+	}
+	return &mail.LogSender{Logger: logger, IncludeBody: !cfg.App.IsProduction()}
 }
 
 // checkSchema refuses to start the server when migrations are pending, so a
