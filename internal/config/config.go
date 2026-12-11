@@ -24,6 +24,7 @@ type Config struct {
 	App       AppConfig
 	DB        DBConfig
 	Session   SessionConfig
+	Org       OrgConfig
 	SMTP      SMTPConfig
 	Storage   StorageConfig
 	WebSocket WebSocketConfig
@@ -54,6 +55,11 @@ type SessionConfig struct {
 	CleanupInterval time.Duration
 }
 
+type OrgConfig struct {
+	// InvitationTTL is how long an organization invitation stays valid.
+	InvitationTTL time.Duration
+}
+
 type SMTPConfig struct {
 	Host     string
 	Port     int
@@ -72,6 +78,10 @@ type WebSocketConfig struct {
 	// upgrades. It defaults to the origin of APP_BASE_URL.
 	AllowedOrigins []string
 }
+
+// Enabled reports whether SMTP delivery is configured. Without it, emails
+// are written to the log instead.
+func (c SMTPConfig) Enabled() bool { return c.Host != "" }
 
 // IsProduction reports whether the app runs in production mode.
 func (c AppConfig) IsProduction() bool { return c.Env == EnvProduction }
@@ -130,6 +140,9 @@ func LoadFrom(lookup LookupFunc) (*Config, error) {
 			Duration:        r.duration("SESSION_DURATION", 24*time.Hour),
 			CleanupInterval: r.duration("SESSION_CLEANUP_INTERVAL", time.Hour),
 		},
+		Org: OrgConfig{
+			InvitationTTL: r.duration("INVITATION_TTL", 7*24*time.Hour),
+		},
 		SMTP: SMTPConfig{
 			Host:     r.str("SMTP_HOST", ""),
 			Port:     r.integer("SMTP_PORT", 587),
@@ -184,6 +197,17 @@ func (c *Config) validate(r *reader) {
 	}
 	if c.Session.CookieName == "" {
 		r.fail("SESSION_COOKIE_NAME must not be empty")
+	}
+	if c.Org.InvitationTTL < time.Hour || c.Org.InvitationTTL > 30*24*time.Hour {
+		r.fail("INVITATION_TTL must be between 1h and 720h")
+	}
+	if c.SMTP.Enabled() {
+		if c.SMTP.From == "" {
+			r.fail("SMTP_FROM is required when SMTP_HOST is set")
+		}
+		if c.SMTP.Port < 1 || c.SMTP.Port > 65535 {
+			r.fail("SMTP_PORT must be between 1 and 65535")
+		}
 	}
 	if c.Storage.MaxUploadSize <= 0 {
 		r.fail("MAX_UPLOAD_SIZE must be positive")

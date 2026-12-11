@@ -127,3 +127,28 @@ func TestWebSocketOrigins(t *testing.T) {
 		t.Errorf("expected origin error, got %v", err)
 	}
 }
+
+func TestOrganizationAndSMTPSettings(t *testing.T) {
+	cfg, err := LoadFrom(envMap(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Org.InvitationTTL != 7*24*time.Hour || cfg.SMTP.Enabled() {
+		t.Errorf("defaults: ttl=%v smtp=%v", cfg.Org.InvitationTTL, cfg.SMTP.Enabled())
+	}
+
+	env := validEnv()
+	env["INVITATION_TTL"] = "10m"
+	env["SMTP_HOST"] = "smtp.example.com"
+	_, err = LoadFrom(envMap(env))
+	if err == nil || !strings.Contains(err.Error(), "INVITATION_TTL") || !strings.Contains(err.Error(), "SMTP_FROM") {
+		t.Errorf("expected INVITATION_TTL and SMTP_FROM errors, got %v", err)
+	}
+
+	env["INVITATION_TTL"] = "48h"
+	env["SMTP_FROM"] = "DevVault <noreply@example.com>"
+	cfg, err = LoadFrom(envMap(env))
+	if err != nil || cfg.Org.InvitationTTL != 48*time.Hour || !cfg.SMTP.Enabled() {
+		t.Errorf("valid settings rejected: %v", err)
+	}
+}
