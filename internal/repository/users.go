@@ -60,7 +60,8 @@ func (r *UserRepository) Create(ctx context.Context, u *models.User) error {
 	switch uniqueViolation(err) {
 	case "users_email_key":
 		return models.ErrDuplicateEmail
-	case "users_username_key":
+	case "users_username_key", namespaceTaken:
+		// namespace_taken: an organization already uses this name.
 		return models.ErrDuplicateUsername
 	}
 	if err != nil {
