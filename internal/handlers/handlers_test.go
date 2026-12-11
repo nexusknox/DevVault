@@ -59,7 +59,7 @@ func newApp(t *testing.T) *app {
 	}
 	files, outbox := testutil.NewMemoryFiles(), &testutil.Outbox{}
 	orgSvc := service.NewOrgService(store.Orgs(), store.OrgTx(), users, files, outbox,
-		service.OrgConfig{BaseURL: "http://devvault.test", InvitationTTL: 24 * time.Hour}, logger, service.WithClock(clock.Now))
+		service.OrgConfig{BaseURL: "http://devvault.test", InvitationTTL: 30 * time.Minute}, logger, service.WithClock(clock.Now))
 	h := handlers.New(handlers.Deps{
 		Orgs:           orgSvc,
 		Now:            clock.Now,
