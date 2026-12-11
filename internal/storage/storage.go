@@ -101,7 +101,7 @@ func (l *Local) Put(key string, r io.Reader) (int64, error) {
 }
 
 // Open returns the file stored under key. The caller must close it.
-func (l *Local) Open(key string) (*os.File, error) {
+func (l *Local) Open(key string) (io.ReadSeekCloser, error) {
 	if !ValidKey(key) {
 		return nil, ErrInvalidKey
 	}
@@ -109,7 +109,10 @@ func (l *Local) Open(key string) (*os.File, error) {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, ErrNotFound
 	}
-	return f, err
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
 }
 
 // Delete removes the file stored under key. Deleting a missing file is not
