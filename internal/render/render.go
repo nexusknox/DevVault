@@ -29,7 +29,8 @@ type PageData struct {
 	Alert     string
 	AlertKind string // success | danger | info | warning
 	// Flash is a one-time message carried across a redirect.
-	Flash string
+	Flash     string
+	FlashKind string // defaults to success
 	// CSRFToken must be included in every form that POSTs, using the
 	// "csrf" partial.
 	CSRFToken string

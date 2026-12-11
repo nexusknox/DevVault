@@ -75,10 +75,12 @@ func New(d Deps) *Handlers {
 
 // page builds PageData with the current user and any pending flash message.
 func (h *Handlers) page(w http.ResponseWriter, r *http.Request, title string) *render.PageData {
+	flash := h.flash.pop(w, r)
 	return &render.PageData{
 		Title:       title,
 		CurrentUser: middleware.UserFrom(r.Context()),
-		Flash:       h.flash.pop(w, r),
+		Flash:       flash.Text,
+		FlashKind:   flash.Kind,
 		CSRFToken:   middleware.CSRFTokenFrom(r.Context()),
 	}
 }
