@@ -63,3 +63,42 @@ func TestMigrationChecksumMismatch(t *testing.T) {
 		t.Error("expected error for modified migration")
 	}
 }
+
+func TestOrganizationsMigrationRollsBackCleanly(t *testing.T) {
+	db := testutil.TestDB(t)
+	ctx := context.Background()
+	m, _ := database.NewMigrator(db, migrations.FS)
+
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (username, email, password_hash) VALUES ('keep', 'keep@example.com', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	// Roll back until migration 0002 and everything after it is undone.
+	for {
+		var applied int
+		db.QueryRowContext(ctx, `SELECT count(*) FROM schema_migrations WHERE version >= 2`).Scan(&applied)
+		if applied == 0 {
+			break
+		}
+		if _, err := m.Down(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var orgs, trigger bool
+	db.QueryRowContext(ctx, `SELECT to_regclass('public.organizations') IS NOT NULL`).Scan(&orgs)
+	db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'users_namespace')`).Scan(&trigger)
+	if orgs || trigger {
+		t.Errorf("organizations table (%v) or users_namespace trigger (%v) left behind", orgs, trigger)
+	}
+	var n int
+	db.QueryRowContext(ctx, `SELECT count(*) FROM users`).Scan(&n)
+	if n != 1 {
+		t.Error("rolling back organizations must keep users")
+	}
+	// Users can still be created without the namespace trigger.
+	if _, err := db.ExecContext(ctx, `INSERT INTO users (username, email, password_hash) VALUES ('more', 'more@example.com', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
