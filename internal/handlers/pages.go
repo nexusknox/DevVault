@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/nexusknox/devvault/internal/middleware"
+	"github.com/nexusknox/devvault/internal/models"
 )
 
 // Home renders the landing page.
@@ -16,6 +17,8 @@ func (h *Handlers) Home(w http.ResponseWriter, r *http.Request) {
 // DashboardData is shown on the user dashboard.
 type DashboardData struct {
 	ActiveSessions int
+	Memberships    []models.Membership
+	Invitations    []models.Invitation
 }
 
 // Dashboard renders the signed-in user's dashboard.
@@ -26,8 +29,18 @@ func (h *Handlers) Dashboard(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, err)
 		return
 	}
+	ms, err := h.Orgs.Memberships(r.Context(), u.ID)
+	if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
+	invs, err := h.Orgs.PendingInvitations(r.Context(), u.ID)
+	if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
 	p := h.page(w, r, "Dashboard")
-	p.Data = DashboardData{ActiveSessions: len(sessions)}
+	p.Data = DashboardData{ActiveSessions: len(sessions), Memberships: ms, Invitations: invs}
 	h.Renderer.Render(w, http.StatusOK, "dashboard", p)
 }
 

@@ -39,6 +39,28 @@ func (h *Handlers) Routes(static fs.FS) http.Handler {
 
 	handle("GET /admin/users", admin, h.AdminUsers)
 
+	handle("GET /orgs", signedIn, h.OrgList)
+	handle("GET /orgs/new", signedIn, h.NewOrgForm)
+	handle("POST /orgs", signedIn, h.CreateOrg)
+	handle("GET /orgs/{org}", signedIn, h.OrgOverview)
+	handle("GET /orgs/{org}/members", signedIn, h.OrgMembers)
+	handle("POST /orgs/{org}/members/{user}/role", signedIn, h.ChangeMemberRole)
+	handle("POST /orgs/{org}/members/{user}/remove", signedIn, h.RemoveOrgMember)
+	handle("POST /orgs/{org}/leave", signedIn, h.LeaveOrg)
+	handle("POST /orgs/{org}/invitations", signedIn, h.InviteMember)
+	handle("POST /orgs/{org}/invitations/{id}/cancel", signedIn, h.CancelInvitation)
+	handle("GET /orgs/{org}/settings", signedIn, h.OrgSettings)
+	handle("POST /orgs/{org}/settings", signedIn, h.UpdateOrg)
+	handle("GET /orgs/{org}/logo", signedIn, h.OrgLogo)
+	handle("POST /orgs/{org}/logo", signedIn, h.UploadOrgLogo)
+	handle("POST /orgs/{org}/logo/delete", signedIn, h.RemoveOrgLogo)
+	handle("POST /orgs/{org}/delete", signedIn, h.DeleteOrg)
+
+	handle("GET /invitations", signedIn, h.Invitations)
+	handle("GET /invitations/{token}", signedIn, h.InvitationByToken)
+	handle("POST /invitations/{id}/accept", signedIn, h.AcceptInvitation)
+	handle("POST /invitations/{id}/decline", signedIn, h.DeclineInvitation)
+
 	mux.HandleFunc("/", h.NotFound)
 
 	return middleware.Chain(mux,

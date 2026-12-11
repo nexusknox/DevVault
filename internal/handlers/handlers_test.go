@@ -33,6 +33,9 @@ const testSecret = "test-secret-key-0123456789abcdef"
 type app struct {
 	url      string
 	csrf     *middleware.CSRF
+	orgs     *service.OrgService
+	files    *testutil.MemoryFiles
+	outbox   *testutil.Outbox
 	users    *testutil.MemoryUsers
 	sessions *testutil.MemorySessions
 	clock    *testutil.Clock
@@ -54,7 +57,12 @@ func newApp(t *testing.T) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
+	files, outbox := testutil.NewMemoryFiles(), &testutil.Outbox{}
+	orgSvc := service.NewOrgService(store.Orgs(), store.OrgTx(), users, files, outbox,
+		service.OrgConfig{BaseURL: "http://devvault.test", InvitationTTL: 24 * time.Hour}, logger, service.WithClock(clock.Now))
 	h := handlers.New(handlers.Deps{
+		Orgs:           orgSvc,
+		Now:            clock.Now,
 		Auth:           authSvc,
 		Account:        service.NewAccountService(users, sessions, hasher, logger, service.WithClock(clock.Now)),
 		Admin:          service.NewAdminService(users),
@@ -68,7 +76,7 @@ func newApp(t *testing.T) *app {
 	srv := httptest.NewServer(h.Routes(web.Static()))
 	t.Cleanup(srv.Close)
 	csrf := middleware.NewCSRF(testSecret, false, 0, logger, nil)
-	return &app{url: srv.URL, csrf: csrf, users: users, sessions: sessions, clock: clock, authn: authSvc}
+	return &app{url: srv.URL, csrf: csrf, orgs: orgSvc, files: files, outbox: outbox, users: users, sessions: sessions, clock: clock, authn: authSvc}
 }
 
 // client returns an HTTP client with its own cookie jar that does not

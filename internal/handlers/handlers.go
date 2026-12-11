@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/nexusknox/devvault/internal/middleware"
 	"github.com/nexusknox/devvault/internal/models"
@@ -49,6 +50,7 @@ type Deps struct {
 	Auth       AuthService
 	Account    AccountService
 	Admin      AdminService
+	Orgs       OrgService
 	Renderer   *render.Renderer
 	Cookie     middleware.SessionCookie
 	Logger     *slog.Logger
@@ -58,6 +60,9 @@ type Deps struct {
 	SecretKey string
 	// MaxUploadBytes bounds multipart request bodies.
 	MaxUploadBytes int64
+	// Now is the clock used for display decisions such as "expired".
+	// It defaults to time.Now.
+	Now func() time.Time
 }
 
 // Handlers implements the application's HTTP endpoints.
@@ -68,6 +73,9 @@ type Handlers struct {
 }
 
 func New(d Deps) *Handlers {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
 	h := &Handlers{Deps: d, flash: flashCookie{secure: d.Production}}
 	h.csrf = middleware.NewCSRF(d.SecretKey, d.Production, d.MaxUploadBytes, d.Logger, h.requestRejected)
 	return h
@@ -150,3 +158,5 @@ func safeRedirectPath(p string) string {
 func clientInfo(r *http.Request) service.ClientInfo {
 	return service.ClientInfo{IPAddress: middleware.ClientIP(r), UserAgent: r.UserAgent()}
 }
+
+func (h *Handlers) now() time.Time { return h.Now() }
