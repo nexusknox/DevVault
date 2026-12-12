@@ -270,7 +270,8 @@ func (s *OrgService) Update(ctx context.Context, userID int64, slug string, in O
 }
 
 // Delete removes the organization, its memberships and invitations, and
-// its logo. Owners only; confirm must repeat the organization name.
+// its logo. Owners only; confirm must repeat the organization name. An
+// organization that still owns projects cannot be deleted.
 func (s *OrgService) Delete(ctx context.Context, userID int64, slug, confirm string) error {
 	var org *models.Organization
 	err := s.inTx(ctx, func(tx OrgStore) error {
@@ -284,6 +285,9 @@ func (s *OrgService) Delete(ctx context.Context, userID int64, slug, confirm str
 		org = a.Org
 		return tx.DeleteOrganization(ctx, a.Org.ID)
 	})
+	if errors.Is(err, models.ErrOwnerHasProjects) {
+		return fieldError("confirm", "This organization still owns projects. Delete them first.")
+	}
 	if err != nil {
 		return err
 	}
