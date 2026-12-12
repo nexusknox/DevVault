@@ -14,7 +14,7 @@ hosting, push/pull, or a Git server.
 |-------|-------|--------|
 | 1 | Project foundation and authentication | **Complete** |
 | 2 | Organizations and team management | **Complete** |
-| 3 | Projects and repository management | Not started |
+| 3 | Projects and repository management | **Complete** |
 | 4 | File version history and changes | Not started |
 | 5 | Pull requests and code reviews | Not started |
 | 6 | Issue tracking and project management | Not started |
@@ -31,15 +31,16 @@ See [TODO.md](TODO.md) for planned work and known gaps.
 - **Go 1.25+**: the standard library (`net/http`, `database/sql`, `html/template`, `log/slog`,
   `embed`)
 - **PostgreSQL 14+**
-- **Bootstrap 5** and vanilla JavaScript on the frontend. Highlight.js arrives with the
-  repository browser in Phase 3.
+- **Bootstrap 5**, **Highlight.js 11** (file views only) and vanilla JavaScript on the
+  frontend, loaded from jsDelivr with Subresource Integrity hashes.
 
-Only two third-party Go modules are used:
+Only three third-party Go modules are used:
 
 | Module | Why |
 |--------|-----|
 | `github.com/jackc/pgx/v5` | PostgreSQL driver for `database/sql`. The standard library has no Postgres driver, and pgx is the maintained, widely used choice. Its typed errors let us map unique violations to domain errors. |
 | `golang.org/x/crypto` | `bcrypt` password hashing, which the standard library does not provide. |
+| `golang.org/x/text` | Unicode NFC normalization of repository paths (`unicode/norm`), so visually identical names cannot coexist. It was already an indirect dependency of pgx. |
 
 ## Project layout
 
@@ -52,11 +53,12 @@ internal/
   models/              domain types and shared errors
   repository/          all SQL (parameterized queries only)
   auth/                password hashing and session tokens
-  authz/               authorization policy: platform roles and organization roles
-  validation/          input validation (email, password, username, org name, URL)
-  service/             business logic: auth, account settings, admin, organizations
+  authz/               authorization policy: platform, organization and project roles
+  validation/          input validation (email, password, names, URLs, repository paths)
+  service/             business logic: auth, account settings, admin, organizations,
+                       projects and repositories, stored-file cleanup
   middleware/          logging, recovery, security headers, CSRF, authn/authz
-  storage/             local file storage (organization logos) behind os.Root
+  storage/             local file storage (logos, repository files) behind os.Root
   mail/                SMTP sender (net/smtp) with a logging fallback
   handlers/            thin HTTP handlers and routes
   render/              html/template rendering
@@ -87,8 +89,9 @@ The request path is **handler → service → repository → PostgreSQL**.
   - `authz.Can(user, permission)` decides. Anonymous, suspended and unknown-role users hold no
     permissions.
   - Organization roles use `authz.CanOrg(role, permission)` plus two relative rules,
-    `CanManageMember` and `CanGrantRole` (see below). Phase 3's project roles will extend the
-    same package.
+    `CanManageMember` and `CanGrantRole` (see below).
+  - Project roles use `authz.ProjectRoleFor` (who has which role) and
+    `authz.CanProject`, `CanViewProject` and `CanViewRepo` (see Phase 3 below).
   - Templates can call `can` to decide whether to show a link. That is display only: the server
     always enforces the permission.
 - **Dependency injection is explicit.** `cmd/devvault/main.go` builds every component and
@@ -193,6 +196,77 @@ The request path is **handler → service → repository → PostgreSQL**.
     CSP.
   - Replaced or deleted logos are removed from disk.
 
+### Projects and repositories (Phase 3)
+
+- **Ownership and URLs.** A project belongs to a user (personal project) or an organization.
+  Its address is `/projects/{owner}/{project}`; repositories live below it at
+  `/projects/{owner}/{project}/repos/{repo}`. A `/projects` prefix is used instead of
+  `/{owner}/{project}` because Go's `ServeMux` rejects patterns that overlap ambiguously with
+  existing routes such as `/static/` and `/orgs/{org}/...`. Project and repository names are
+  1–100 letters, digits, `.`, `_` and `-` (not starting with a dot), unique per owner or project
+  regardless of case, and cannot be renamed.
+- **Roles.** A user's effective role is the most privileged of what grants it:
+
+  | Granted by | Role |
+  |------------|------|
+  | Owning a personal project; being an owner or administrator of the owning organization | Owner |
+  | Explicit project membership | Admin, Write or Read |
+  | Being an ordinary member of the owning organization | Read |
+
+  | Action | Owner | Admin | Write | Read | Visitor (public only) |
+  |--------|:-----:|:-----:|:-----:|:----:|:----:|
+  | View project, public repositories, files; download files and ZIPs | ✓ | ✓ | ✓ | ✓ | ✓ |
+  | View private repositories, members and activity history | ✓ | ✓ | ✓ | ✓ | |
+  | Upload files, create directories, delete files and directories | ✓ | ✓ | ✓ | | |
+  | Create, edit, archive and delete repositories | ✓ | ✓ | | | |
+  | Edit project settings and visibility, archive, manage members | ✓ | ✓ | | | |
+  | Delete the project | ✓ | | | | |
+
+  Organization projects are created by organization owners and administrators. Only
+  organization members can be added to an organization project, and leaving or being removed
+  from the organization also removes their project roles (in the same transaction).
+- **Visibility.** Projects and repositories are `private` (default) or `public`. A repository
+  is publicly visible only when both it and its project are public; making a project private
+  hides all its repositories again. Public pages work for anonymous visitors. Members and
+  activity history are shown to people with a project role only, because they name private
+  repositories and files.
+- **Enforcement.** Every `ProjectService` method resolves the user's effective role first.
+  Projects and repositories the user cannot see return **404** (no IDOR or existence leaks,
+  including for platform administrators); visible ones the user cannot change return **403**;
+  changes to archived ones return **409**. Changes run in transactions that lock the project or
+  repository row, so permission checks and path-collision checks cannot race.
+- **Archiving.** An archived project or repository is read-only: no uploads, directory
+  changes, new repositories or settings edits until it is unarchived. Repositories of an
+  archived project cannot be deleted either.
+- **Activity history.** Project and repository changes, member changes, uploads, replacements
+  and deletions are recorded in `project_activity` and shown 30 per page, newest first.
+- **File storage.** File contents are stored under `STORAGE_ROOT/repos/{repository id}/` with
+  random names (never the user's file name); PostgreSQL holds only metadata (path, size,
+  detected type, SHA-256, uploader). Uploading a file whose name already exists replaces it.
+  Contents are written before the database transaction and removed again if it fails; replaced
+  and deleted contents are removed after it commits. A background job
+  (`storage-cleanup`, every `SESSION_CLEANUP_INTERVAL`) deletes stored files older than one
+  hour that no row refers to, plus abandoned temporary files, which covers crashes between the
+  two steps. Phase 4's version history will add its own rows that point at stored contents.
+- **Paths.** Every path is checked by `validation.CleanRepoPath`: it is NFC-normalized and
+  must be relative, use forward slashes, have no empty, `.` or `..` segments, no control
+  characters or `\ : * ? " < > |`, no Windows device names, at most 255 bytes per name, 1024
+  bytes and 32 levels in total. Paths are unique per repository regardless of case, and a file
+  and directory cannot share a path, so ZIP downloads unpack on every platform. Directory parts
+  of uploaded file names are discarded; files go into the directory being browsed.
+- **Upload limits and types.** At most `REPO_MAX_FILES_PER_UPLOAD` files of
+  `REPO_MAX_FILE_SIZE` each, within the `MAX_UPLOAD_SIZE` request limit. The type is detected
+  from the content: valid UTF-8 without NUL bytes is stored as text (always served as
+  `text/plain`, whatever the extension); otherwise only PNG, JPEG, GIF, WebP, PDF, ZIP, gzip
+  and web fonts are accepted. Executables and other binaries are refused. A whole upload is
+  validated before anything is stored, and either all of its files are saved or none.
+- **Safe display and download.** File views put the text in `<pre><code>` through
+  `html/template`, so it is always escaped; Highlight.js only adds colour markup on the client,
+  and only for files up to 256 KiB. Files over 1 MiB are not displayed. Downloads
+  (`/raw/...`) are sent as attachments (images inline) with `nosniff` and a
+  `default-src 'none'; sandbox` CSP, so uploaded content can never run on the site's origin.
+  ZIP downloads stream every file and directory under a folder named after the repository.
+
 ### CSRF protection
 
 All state-changing forms (including login, registration and logout) carry a signed
@@ -228,6 +302,13 @@ deletion.
 | `organizations` | Organizations | Unique `lower(slug)`, same CHECK as usernames, shared-namespace trigger. Display name 1–100, description ≤ 500, website must be http(s). Logo key and type set together, type ∈ png/jpeg/gif. `created_by → users` `ON DELETE SET NULL`. |
 | `organization_members` | Memberships | PK `(organization_id, user_id)`, both FKs `ON DELETE CASCADE`. `role` ∈ owner/admin/member. Index on `user_id` and a partial index on owners. |
 | `organization_invitations` | Invitations | Unique `token_hash` (32 bytes). Partial unique `(organization_id, invitee_id) WHERE status = 'pending'`. `status` CHECK, `closed_at` set exactly when not pending, `expires_at > created_at`. Invitee and org FKs cascade, inviter `SET NULL`. Indexes for invitee lookups and pending expiry. |
+
+| `projects` | Projects | Exactly one of `owner_user_id` / `owner_org_id` (both `ON DELETE RESTRICT`, so an organization with projects cannot be deleted). Name CHECK mirrors validation; partial unique indexes on `(owner, lower(name))`. `visibility` ∈ private/public, `archived_at`, description ≤ 1000. |
+| `project_members` | Explicit project roles | PK `(project_id, user_id)`, both cascade. `role` ∈ admin/write/read (owner is never stored). |
+| `project_activity` | Project history | FK project cascade, actor `SET NULL`. `action` CHECK (`noun.verb`), index on `(project_id, created_at DESC, id DESC)` for paging. |
+| `repositories` | Repositories | FK project cascade. Unique `(project_id, lower(name))`. `visibility`, `archived_at`. |
+| `repository_directories` | Directories | FK repository cascade, `parent_id` self-FK cascade (deleting a directory removes its subtree). Unique `(repository_id, lower(path))`. CHECKs reject empty, absolute, `.`/`..` and slash-containing names. |
+| `repository_files` | File metadata | FK repository and directory cascade. Unique `(repository_id, lower(path))` and unique `storage_key`. Size, detected content type, `is_text`, SHA-256 (hex CHECK), creator and last uploader. |
 
 Every table has `created_at` and `updated_at` (`TIMESTAMPTZ`), and a trigger keeps `updated_at`
 current. `users.password_changed_at` records when the password last changed.
@@ -275,7 +356,9 @@ Configuration comes from environment variables:
 | `SESSION_DURATION` | | `24h` | Go duration, minimum `1m` |
 | `SESSION_CLEANUP_INTERVAL` | | `1h` | |
 | `INVITATION_TTL` | | `168h` | Organization invitation lifetime, 1h–720h |
-| `STORAGE_ROOT` / `MAX_UPLOAD_SIZE` | | `./storage` / 10 MiB | Organization logos (1 MB cap) now; source files from Phase 3 |
+| `STORAGE_ROOT` / `MAX_UPLOAD_SIZE` | | `./storage` / 10 MiB | Logos and repository files; `MAX_UPLOAD_SIZE` bounds a whole upload request |
+| `REPO_MAX_FILE_SIZE` | | 5 MiB | Largest repository file; at most `MAX_UPLOAD_SIZE` |
+| `REPO_MAX_FILES_PER_UPLOAD` | | `20` | Files per upload, 1–100 |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USERNAME` / `SMTP_PASSWORD` / `SMTP_FROM` | | empty / `587` | Invitation emails. Empty host: emails are logged. `SMTP_FROM` is required when a host is set. |
 | `WEBSOCKET_ALLOWED_ORIGINS` | | origin of `APP_BASE_URL` | Comma-separated origins. Used from Phase 7. |
 
@@ -309,6 +392,16 @@ Open http://localhost:8080.
 | `POST /orgs/{org}/delete` | Owners (must type the name) |
 | `GET /invitations`, `GET /invitations/{token}` | Signed in: your pending invitations, an emailed link (invitee only) |
 | `POST /invitations/{id}/accept`, `POST /invitations/{id}/decline` | The invitee |
+| `GET /projects`, `GET /projects/new`, `POST /projects` | Signed in: your projects, create one (`?owner=org` preselects an organization) |
+| `GET /projects/{owner}/{project}` | Anyone for public projects; people with a project role otherwise |
+| `GET /projects/{owner}/{project}/members`, `.../activity` | Project role (read or higher) |
+| `GET/POST .../settings`, `POST .../archive`, `.../unarchive` | Project admins and owners |
+| `POST .../members`, `.../members/{user}/role`, `.../members/{user}/remove` | Project admins and owners; members may remove themselves |
+| `POST /projects/{owner}/{project}/delete` | Project owners (must type the name) |
+| `GET .../repos/new`, `POST .../repos` | Project admins and owners |
+| `GET .../repos/{repo}`, `.../tree/{path}`, `.../blob/{path}`, `.../raw/{path}`, `.../archive` | Anyone for public repositories of public projects; project roles otherwise |
+| `POST .../repos/{repo}/upload`, `.../dirs`, `.../delete-path` | Write, admin and owner roles |
+| `GET/POST .../repos/{repo}/settings`, `POST .../archive`, `.../unarchive`, `.../delete` | Project admins and owners |
 | `GET /healthz` | Health check: returns 200 when the database is reachable |
 
 ## Testing
@@ -347,6 +440,19 @@ make test-integration   # also runs PostgreSQL tests against devvault_test
 | Logo upload validation, storage and serving | `service/org_test.go`, `handlers/orgs_test.go`, `storage/storage_test.go` |
 | Email delivery and header-injection protection | `mail/mail_test.go`, `service/invitations_test.go` |
 | Organization migration rollback | `database/migrate_integration_test.go` |
+
+| Phase 3 requirement | Tests |
+|---------------------|-------|
+| Project creation, editing, archiving, deletion; owner checks | `service/project_test.go`, `handlers/projects_test.go`, `repository/projects_test.go` |
+| Project roles, member management, organization membership rules | `authz/project_test.go`, `service/project_test.go`, `handlers/projects_test.go`, `repository/projects_test.go` |
+| Visibility: public/private projects and repositories, anonymous visitors | `authz/project_test.go`, `service/project_test.go`, `handlers/projects_test.go` |
+| Unauthorized and cross-owner access (404 for hidden, 403 for visible) | `service/project_test.go`, `handlers/projects_test.go` |
+| Uploads (multiple files, replace, size, count and type limits, all-or-nothing) | `service/project_test.go`, `handlers/projects_test.go`, `service/project_integration_test.go` (concurrent uploads) |
+| Path validation, normalization and traversal protection | `validation/repopath_test.go`, `service/project_test.go`, `handlers/projects_test.go`, `storage/storage_test.go` |
+| Directories, browsing, file view escaping, downloads, ZIP | `service/project_test.go`, `handlers/projects_test.go`, `render/render_test.go` |
+| Storage cleanup on delete and for orphaned files | `service/project_test.go`, `service/project_integration_test.go`, `service/cleanup_test.go`, `jobs/jobs_test.go` |
+| Activity history and paging | `service/project_test.go`, `repository/projects_test.go`, `handlers/projects_test.go` |
+| Projects migration rollback | `database/migrate_integration_test.go` |
 
 ## Development
 
