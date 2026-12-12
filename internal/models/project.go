@@ -2,6 +2,7 @@ package models
 
 import (
 	"errors"
+	"fmt"
 	"path"
 	"strings"
 	"time"
@@ -261,6 +262,9 @@ func (f *RepoFile) Ext() string {
 	return strings.TrimPrefix(strings.ToLower(path.Ext(f.Name)), ".")
 }
 
+// SizeLabel returns the file size in human-readable form.
+func (f *RepoFile) SizeLabel() string { return FormatBytes(f.Size) }
+
 // IsImage reports whether the file is an image that browsers can display.
 func (f *RepoFile) IsImage() bool {
 	switch f.ContentType {
@@ -268,6 +272,21 @@ func (f *RepoFile) IsImage() bool {
 		return true
 	}
 	return false
+}
+
+// FormatBytes renders a size such as "5 MiB", "1.5 KiB" or "300 B".
+func FormatBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	s := strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/float64(div)), ".0")
+	return s + " " + string("KMGTPE"[exp]) + "iB"
 }
 
 // Errors returned by the project repositories.

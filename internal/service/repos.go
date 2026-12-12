@@ -619,7 +619,7 @@ func (s *ProjectService) prepare(uploads []FileUpload) ([]preparedFile, error) {
 			return nil, fmt.Errorf("read upload: %w", err)
 		}
 		if int64(len(data)) > s.cfg.MaxFileSize {
-			return nil, fieldError("files", fmt.Sprintf("%q is larger than the %s limit.", name, FormatBytes(s.cfg.MaxFileSize)))
+			return nil, fieldError("files", fmt.Sprintf("%q is larger than the %s limit.", name, models.FormatBytes(s.cfg.MaxFileSize)))
 		}
 		ct, isText, ok := classify(data)
 		if !ok {
@@ -744,21 +744,4 @@ func (s *ProjectService) DeletePath(ctx context.Context, userID int64, owner, pr
 		parent = ""
 	}
 	return parent, nil
-}
-
-// FormatBytes renders a size such as "5 MiB" or "300 B".
-func FormatBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	v := float64(n) / float64(div)
-	s := fmt.Sprintf("%.1f", v)
-	s = strings.TrimSuffix(s, ".0")
-	return s + " " + string("KMGTPE"[exp]) + "iB"
 }
