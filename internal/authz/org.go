@@ -18,14 +18,16 @@ const (
 	OrgManageMembers OrgPermission = "org.members.manage"
 	// OrgDelete allows deleting the organization.
 	OrgDelete OrgPermission = "org.delete"
+	// OrgCreateProject allows creating projects owned by the organization.
+	OrgCreateProject OrgPermission = "org.projects.create"
 )
 
 var orgRolePermissions = map[models.OrgRole]map[OrgPermission]bool{
 	models.OrgRoleOwner: {
-		OrgView: true, OrgEdit: true, OrgInvite: true, OrgManageMembers: true, OrgDelete: true,
+		OrgView: true, OrgEdit: true, OrgInvite: true, OrgManageMembers: true, OrgDelete: true, OrgCreateProject: true,
 	},
 	models.OrgRoleAdmin: {
-		OrgView: true, OrgEdit: true, OrgInvite: true, OrgManageMembers: true,
+		OrgView: true, OrgEdit: true, OrgInvite: true, OrgManageMembers: true, OrgCreateProject: true,
 	},
 	models.OrgRoleMember: {
 		OrgView: true,

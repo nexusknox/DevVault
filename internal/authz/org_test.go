@@ -15,13 +15,13 @@ const (
 
 func TestCanOrg(t *testing.T) {
 	want := map[models.OrgRole][]OrgPermission{
-		owner:  {OrgView, OrgEdit, OrgInvite, OrgManageMembers, OrgDelete},
-		admin:  {OrgView, OrgEdit, OrgInvite, OrgManageMembers},
+		owner:  {OrgView, OrgEdit, OrgInvite, OrgManageMembers, OrgDelete, OrgCreateProject},
+		admin:  {OrgView, OrgEdit, OrgInvite, OrgManageMembers, OrgCreateProject},
 		member: {OrgView},
 		none:   nil,
 		"boss": nil,
 	}
-	all := []OrgPermission{OrgView, OrgEdit, OrgInvite, OrgManageMembers, OrgDelete, "org.unknown"}
+	all := []OrgPermission{OrgView, OrgEdit, OrgInvite, OrgManageMembers, OrgDelete, OrgCreateProject, "org.unknown"}
 	for role, granted := range want {
 		set := map[OrgPermission]bool{}
 		for _, p := range granted {
