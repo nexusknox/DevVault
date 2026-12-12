@@ -126,11 +126,25 @@ func serve(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Log
 		logger,
 	)
 
+	projects := repository.NewProjectRepository(db)
+	projectSvc := service.NewProjectService(
+		projects,
+		func(ctx context.Context, fn func(service.ProjectStore) error) error {
+			return repository.WithTx(ctx, db, func(tx *sql.Tx) error {
+				return fn(repository.NewProjectRepository(tx))
+			})
+		},
+		users, files,
+		service.ProjectConfig{MaxFileSize: cfg.Repo.MaxFileSize, MaxFilesPerUpload: cfg.Repo.MaxFilesPerUpload},
+		logger,
+	)
+
 	h := handlers.New(handlers.Deps{
 		Auth:           authSvc,
 		Account:        service.NewAccountService(users, sessions, hasher, logger),
 		Admin:          service.NewAdminService(users),
 		Orgs:           orgSvc,
+		Projects:       projectSvc,
 		Renderer:       renderer,
 		Cookie:         middleware.SessionCookie{Name: cfg.Session.CookieName, Secure: cfg.App.IsProduction()},
 		Logger:         logger,
@@ -143,6 +157,10 @@ func serve(ctx context.Context, cfg *config.Config, db *sql.DB, logger *slog.Log
 	scheduler := jobs.NewScheduler(logger)
 	scheduler.Add(jobs.SessionCleanupTask(authSvc, cfg.Session.CleanupInterval, logger))
 	scheduler.Add(jobs.InvitationExpiryTask(orgSvc, cfg.Session.CleanupInterval, logger))
+	// Stored files are only considered orphaned after an hour, so uploads
+	// that are still being committed are never removed.
+	scheduler.Add(jobs.StorageCleanupTask(service.NewStorageCleaner(files, projects, time.Hour, logger),
+		cfg.Session.CleanupInterval, logger))
 	scheduler.Start(ctx)
 
 	srv := &http.Server{
