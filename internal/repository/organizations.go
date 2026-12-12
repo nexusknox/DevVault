@@ -129,9 +129,13 @@ func (r *OrganizationRepository) SetOrganizationLogo(ctx context.Context, id int
 }
 
 // DeleteOrganization removes an organization together with its members and
-// invitations.
+// invitations. It returns models.ErrOwnerHasProjects while the
+// organization still owns projects.
 func (r *OrganizationRepository) DeleteOrganization(ctx context.Context, id int64) error {
 	res, err := r.db.ExecContext(ctx, `DELETE FROM organizations WHERE id = $1`, id)
+	if isForeignKeyViolation(err, "projects_owner_org_id_fkey") {
+		return models.ErrOwnerHasProjects
+	}
 	if err != nil {
 		return fmt.Errorf("delete organization: %w", err)
 	}

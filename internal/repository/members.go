@@ -94,14 +94,26 @@ func (r *OrganizationRepository) UpdateMemberRole(ctx context.Context, orgID, us
 	return expectOne(res)
 }
 
-// RemoveMember deletes a membership.
+// RemoveMember deletes a membership, together with the user's explicit
+// roles in the organization's projects: project roles in an organization
+// project require organization membership. Callers run it inside a
+// transaction so both deletions happen together.
 func (r *OrganizationRepository) RemoveMember(ctx context.Context, orgID, userID int64) error {
 	res, err := r.db.ExecContext(ctx,
 		`DELETE FROM organization_members WHERE organization_id = $1 AND user_id = $2`, orgID, userID)
 	if err != nil {
 		return fmt.Errorf("delete organization member: %w", err)
 	}
-	return expectOne(res)
+	if err := expectOne(res); err != nil {
+		return err
+	}
+	_, err = r.db.ExecContext(ctx, `
+		DELETE FROM project_members m USING projects p
+		WHERE p.id = m.project_id AND p.owner_org_id = $1 AND m.user_id = $2`, orgID, userID)
+	if err != nil {
+		return fmt.Errorf("delete project memberships: %w", err)
+	}
+	return nil
 }
 
 // ListMembershipsForUser returns the organizations userID belongs to, with
