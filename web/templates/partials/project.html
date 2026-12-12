@@ -1,0 +1,141 @@
+{{/* visibilityBadge renders a Public/Private badge for a Visibility. */}}
+{{define "visibilityBadge"}}
+{{if eq (print .) "public"}}<span class="badge rounded-pill text-bg-success-subtle border border-success-subtle text-success-emphasis">Public</span>
+{{else}}<span class="badge rounded-pill text-bg-light border">Private</span>{{end}}
+{{end}}
+
+{{/* projectHeader renders the project name, badges and tabs.
+     Usage: {{template "projectHeader" .Data}} with a ProjectPageData. */}}
+{{define "projectHeader"}}
+{{$p := .Access.Project}}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+    <h1 class="h3 mb-0 font-monospace">
+        {{if $p.IsOrgProject}}<a class="text-decoration-none" href="/orgs/{{$p.OwnerName}}">{{$p.OwnerName}}</a>{{else}}{{$p.OwnerName}}{{end}}
+        / <a class="text-decoration-none fw-semibold" href="{{$p.URL}}">{{$p.Name}}</a>
+    </h1>
+    {{template "visibilityBadge" $p.Visibility}}
+    {{if $p.IsArchived}}<span class="badge text-bg-warning">Archived</span>{{end}}
+    {{if .Access.Role}}<span class="badge text-bg-secondary ms-auto">Your role: {{.Access.Role.Label}}</span>{{end}}
+</div>
+{{if $p.Description}}<p class="text-body-secondary bio mb-2">{{$p.Description}}</p>{{end}}
+<ul class="nav nav-tabs mb-4 mt-3">
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "repos"}} active" aria-current="page{{end}}" href="{{$p.URL}}">Repositories</a>
+    </li>
+    {{if .Access.Can "project.view"}}
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "members"}} active" aria-current="page{{end}}" href="{{$p.URL "members"}}">Members</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "activity"}} active" aria-current="page{{end}}" href="{{$p.URL "activity"}}">Activity</a>
+    </li>
+    {{end}}
+    {{if .Access.Can "project.edit"}}
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "settings"}} active" aria-current="page{{end}}" href="{{$p.URL "settings"}}">Settings</a>
+    </li>
+    {{end}}
+</ul>
+{{if $p.IsArchived}}
+<div class="alert alert-warning">This project is archived and read-only.</div>
+{{end}}
+{{end}}
+
+{{/* repoHeader renders the repository name, badges and tabs.
+     Usage: {{template "repoHeader" .Data}} with a RepoPageData. */}}
+{{define "repoHeader"}}
+{{$p := .Access.Project}}{{$r := .Access.Repo}}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+    <h1 class="h4 mb-0 font-monospace">
+        <a class="text-decoration-none" href="{{$p.URL}}">{{$p.OwnerName}}/{{$p.Name}}</a>
+        / <a class="text-decoration-none fw-semibold" href="{{$p.RepoURL $r.Name}}">{{$r.Name}}</a>
+    </h1>
+    {{if .Access.IsPublic}}{{template "visibilityBadge" "public"}}{{else}}{{template "visibilityBadge" "private"}}{{end}}
+    {{if $r.IsArchived}}<span class="badge text-bg-warning">Archived</span>{{end}}
+    <a class="btn btn-outline-secondary btn-sm ms-auto" href="{{$p.RepoURL $r.Name "archive"}}">Download ZIP</a>
+</div>
+{{if $r.Description}}<p class="text-body-secondary bio mb-2">{{$r.Description}}</p>{{end}}
+<ul class="nav nav-tabs mb-3 mt-3">
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "code"}} active" aria-current="page{{end}}" href="{{$p.RepoURL $r.Name}}">Code</a>
+    </li>
+    {{if .Access.Can "repo.manage"}}
+    <li class="nav-item">
+        <a class="nav-link{{if eq .Tab "settings"}} active" aria-current="page{{end}}" href="{{$p.RepoURL $r.Name "settings"}}">Settings</a>
+    </li>
+    {{end}}
+</ul>
+{{if .Access.ReadOnly}}
+<div class="alert alert-warning">This repository is read-only because {{if $p.IsArchived}}its project{{else}}it{{end}} is archived.</div>
+{{end}}
+{{end}}
+
+{{/* crumbs renders the breadcrumb trail of a path inside a repository.
+     Usage: {{template "crumbs" (dict "Project" $p "Repo" $r "Crumbs" .Crumbs "Last" true)}};
+     Last makes the final crumb plain text (for files). */}}
+{{define "crumbs"}}
+<nav aria-label="Path" class="mb-3">
+    <ol class="breadcrumb mb-0 font-monospace">
+        <li class="breadcrumb-item"><a href="{{.Project.RepoURL .Repo.Name}}">{{.Repo.Name}}</a></li>
+        {{$n := len .Crumbs}}
+        {{range $i, $c := .Crumbs}}
+            {{if eq (add $i 1) $n}}
+                <li class="breadcrumb-item active" aria-current="page">{{$c.Name}}</li>
+            {{else}}
+                <li class="breadcrumb-item"><a href="{{$.Project.TreeURL $.Repo.Name $c.Path}}">{{$c.Name}}</a></li>
+            {{end}}
+        {{end}}
+    </ol>
+</nav>
+{{end}}
+
+{{/* visibilityFields renders public/private radio buttons.
+     Usage: {{template "visibilityFields" .}} with PageData (reads Form.visibility). */}}
+{{define "visibilityFields"}}
+<fieldset class="mb-3">
+    <legend class="form-label fs-6">Visibility</legend>
+    <div class="form-check">
+        <input class="form-check-input" type="radio" name="visibility" id="vis-private" value="private"
+               {{if ne (index .Form "visibility") "public"}}checked{{end}}>
+        <label class="form-check-label" for="vis-private"><strong>Private</strong>
+            <span class="text-body-secondary small">— only people with access can see it.</span></label>
+    </div>
+    <div class="form-check">
+        <input class="form-check-input" type="radio" name="visibility" id="vis-public" value="public"
+               {{if eq (index .Form "visibility") "public"}}checked{{end}}>
+        <label class="form-check-label" for="vis-public"><strong>Public</strong>
+            <span class="text-body-secondary small">— anyone can view and download it.</span></label>
+    </div>
+    {{template "fieldError" (index .Errors "visibility")}}
+</fieldset>
+{{end}}
+
+{{/* descriptionField renders the description textarea. */}}
+{{define "descriptionField"}}
+<div class="mb-3">
+    <label class="form-label" for="description">Description <span class="text-body-secondary small">(optional)</span></label>
+    <textarea class="form-control{{if index .Errors "description"}} is-invalid{{end}}" id="description" name="description"
+              rows="3" maxlength="1000">{{index .Form "description"}}</textarea>
+    {{template "fieldError" (index .Errors "description")}}
+</div>
+{{end}}
+
+{{/* projectList renders a list of projects.
+     Usage: {{template "projectList" .}} with a []models.Project. */}}
+{{define "projectList"}}
+<div class="list-group">
+    {{range .}}
+        <a class="list-group-item list-group-item-action" href="{{.URL}}">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="font-monospace"><span class="text-body-secondary">{{.OwnerName}} /</span> <strong>{{.Name}}</strong></span>
+                {{template "visibilityBadge" .Visibility}}
+                {{if .IsArchived}}<span class="badge text-bg-warning">Archived</span>{{end}}
+                <span class="small text-body-secondary ms-auto">Updated {{date .UpdatedAt}}</span>
+            </div>
+            {{if .Description}}<div class="small text-body-secondary mt-1 text-truncate">{{.Description}}</div>{{end}}
+        </a>
+    {{else}}
+        <div class="list-group-item text-center text-body-secondary py-4">No projects yet.</div>
+    {{end}}
+</div>
+{{end}}

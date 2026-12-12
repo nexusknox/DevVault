@@ -152,6 +152,11 @@ var funcs = template.FuncMap{
 		}
 	},
 	"add": func(a, b int) int { return a + b },
+	"sub": func(a, b int) int { return a - b },
+	// bytes formats a size such as "1.5 KiB".
+	"bytes": models.FormatBytes,
+	// highlightLang picks the Highlight.js language for a file name.
+	"highlightLang": highlightLang,
 	// ptr lets templates pass a time.Time to datetime.
 	"ptr": func(t time.Time) *time.Time { return &t },
 	// dict builds a map from key/value pairs so partials can receive
@@ -177,4 +182,32 @@ func plural(n int, unit string) string {
 		return "1 " + unit
 	}
 	return fmt.Sprintf("%d %ss", n, unit)
+}
+
+// highlightLanguages maps file extensions (and well-known file names
+// without one, such as Makefile) to languages in Highlight.js's common
+// bundle.
+var highlightLanguages = map[string]string{
+	"go": "go", "mod": "go", "py": "python", "rb": "ruby", "js": "javascript", "mjs": "javascript",
+	"cjs": "javascript", "jsx": "javascript", "ts": "typescript", "tsx": "typescript", "java": "java",
+	"kt": "kotlin", "kts": "kotlin", "c": "c", "h": "c", "cc": "cpp", "cpp": "cpp", "hpp": "cpp",
+	"cs": "csharp", "rs": "rust", "php": "php", "swift": "swift", "lua": "lua",
+	"pl": "perl", "r": "r", "sql": "sql", "sh": "bash", "bash": "bash", "zsh": "bash",
+	"html": "xml", "htm": "xml", "xml": "xml", "svg": "xml", "css": "css",
+	"scss": "scss", "less": "less", "json": "json", "yml": "yaml", "yaml": "yaml", "toml": "ini",
+	"ini": "ini", "cfg": "ini", "md": "markdown", "markdown": "markdown", "diff": "diff",
+	"patch": "diff", "graphql": "graphql", "vb": "vbnet", "makefile": "makefile",
+}
+
+func highlightLang(name string) string {
+	lower := strings.ToLower(name)
+	if lang, ok := highlightLanguages[lower]; ok && !strings.Contains(lower, ".") {
+		return lang
+	}
+	if i := strings.LastIndex(lower, "."); i >= 0 {
+		if lang, ok := highlightLanguages[lower[i+1:]]; ok {
+			return lang
+		}
+	}
+	return "plaintext"
 }

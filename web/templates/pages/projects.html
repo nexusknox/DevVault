@@ -1,0 +1,8 @@
+{{define "content"}}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Projects</h1>
+    <a class="btn btn-success btn-sm" href="/projects/new">New project</a>
+</div>
+<p class="text-body-secondary small">Your personal projects, projects of your organizations, and projects you were added to.</p>
+{{template "projectList" .Data}}
+{{end}}

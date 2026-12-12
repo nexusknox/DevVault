@@ -3,7 +3,7 @@
 {{$org := .Data.Access.Org}}
 <div class="row g-4">
     <div class="col-lg-8">
-        <div class="card h-100">
+        <div class="card">
             <div class="card-body">
                 <h2 class="h5">About</h2>
                 {{if $org.Description}}
@@ -17,6 +17,13 @@
                 <p class="small text-body-secondary mt-3 mb-0">Created {{date $org.CreatedAt}}</p>
             </div>
         </div>
+        <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+            <h2 class="h5 mb-0">Projects</h2>
+            {{if .Data.Access.Can "org.projects.create"}}
+                <a class="btn btn-outline-success btn-sm" href="/projects/new?owner={{$org.Slug}}">New project</a>
+            {{end}}
+        </div>
+        {{template "projectList" .Data.Projects}}
     </div>
     <div class="col-lg-4">
         <div class="card h-100">

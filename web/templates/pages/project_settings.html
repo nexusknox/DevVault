@@ -1,0 +1,57 @@
+{{define "content"}}
+{{template "projectHeader" .Data}}
+{{$p := .Data.Access.Project}}
+<div class="d-grid gap-4">
+    {{if not $p.IsArchived}}
+    <section class="card" id="general">
+        <div class="card-body">
+            <h2 class="h5 mb-3">General</h2>
+            <form method="post" action="{{$p.URL "settings"}}" novalidate>
+                {{template "csrf" $.CSRFToken}}
+                {{template "descriptionField" .}}
+                {{template "visibilityFields" .}}
+                <p class="small text-body-secondary">A repository is only public when both it and its project are public.</p>
+                <button class="btn btn-success" type="submit">Save settings</button>
+            </form>
+        </div>
+    </section>
+    {{end}}
+
+    <section class="card border-warning" id="archive">
+        <div class="card-body">
+            {{if $p.IsArchived}}
+                <h2 class="h5">Unarchive project</h2>
+                <p class="small text-body-secondary">Make the project and its repositories writable again.</p>
+                <form method="post" action="{{$p.URL "unarchive"}}">
+                    {{template "csrf" $.CSRFToken}}
+                    <button class="btn btn-outline-secondary" type="submit">Unarchive this project</button>
+                </form>
+            {{else}}
+                <h2 class="h5">Archive project</h2>
+                <p class="small text-body-secondary">Archived projects are read-only: no uploads, new repositories or setting changes until unarchived.</p>
+                <form method="post" action="{{$p.URL "archive"}}">
+                    {{template "csrf" $.CSRFToken}}
+                    <button class="btn btn-outline-warning" type="submit" data-confirm="Archive this project?">Archive this project</button>
+                </form>
+            {{end}}
+        </div>
+    </section>
+
+    {{if .Data.Access.Can "project.delete"}}
+    <section class="card border-danger" id="delete">
+        <div class="card-body">
+            <h2 class="h5 text-danger">Delete project</h2>
+            <p class="small text-body-secondary">This permanently deletes the project, its repositories and all their files, members and history.</p>
+            <form method="post" action="{{$p.URL "delete"}}" novalidate>
+                {{template "csrf" $.CSRFToken}}
+                <label class="form-label" for="confirm">Type <code>{{$p.Name}}</code> to confirm</label>
+                <input class="form-control mb-3{{if index .Errors "confirm"}} is-invalid{{end}}" id="confirm" name="confirm"
+                       type="text" autocomplete="off" required>
+                {{template "fieldError" (index .Errors "confirm")}}
+                <button class="btn btn-danger" type="submit">Delete this project</button>
+            </form>
+        </div>
+    </section>
+    {{end}}
+</div>
+{{end}}

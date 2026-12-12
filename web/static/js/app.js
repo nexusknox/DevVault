@@ -14,6 +14,16 @@ document.addEventListener("focusin", (event) => {
     }
 });
 
+// Syntax highlighting for file views. Highlight.js is only loaded on
+// those pages; it reads the already-escaped text and adds markup for
+// colours only, so file contents never become live HTML.
+document.addEventListener("DOMContentLoaded", () => {
+    if (!window.hljs) return;
+    document.querySelectorAll("code[data-highlight]").forEach((el) => {
+        window.hljs.highlightElement(el);
+    });
+});
+
 // Prevent double submission of forms: disable the submit button once a
 // form is submitted.
 document.addEventListener("submit", (event) => {

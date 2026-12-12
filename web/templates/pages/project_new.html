@@ -1,0 +1,37 @@
+{{define "content"}}
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <h1 class="h3 mb-3">Create a project</h1>
+        <p class="text-body-secondary">A project groups one or more repositories, with its own members and history.</p>
+        <div class="card">
+            <div class="card-body">
+                <form method="post" action="/projects" novalidate>
+                    {{template "csrf" .CSRFToken}}
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-5">
+                            <label class="form-label" for="owner">Owner</label>
+                            <select class="form-select{{if index .Errors "owner"}} is-invalid{{end}}" id="owner" name="owner">
+                                {{$sel := index .Form "owner"}}
+                                {{range .Data.Owners}}
+                                    <option value="{{.Name}}"{{if eq .Name $sel}} selected{{end}}>{{.Name}}{{if .IsOrg}} (organization){{end}}</option>
+                                {{end}}
+                            </select>
+                            {{template "fieldError" (index .Errors "owner")}}
+                        </div>
+                        <div class="col-sm-7">
+                            <label class="form-label" for="name">Project name</label>
+                            <input class="form-control font-monospace{{if index .Errors "name"}} is-invalid{{end}}" id="name" name="name"
+                                   type="text" maxlength="100" required autofocus value="{{index .Form "name"}}">
+                            {{template "fieldError" (index .Errors "name")}}
+                        </div>
+                    </div>
+                    <div class="form-text mb-3">Letters, numbers, '.', '_' and '-'. The name becomes part of the project's address and cannot be changed later.</div>
+                    {{template "descriptionField" .}}
+                    {{template "visibilityFields" .}}
+                    <button class="btn btn-success" type="submit">Create project</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

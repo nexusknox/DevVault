@@ -1,0 +1,27 @@
+{{define "content"}}
+{{template "projectHeader" .Data}}
+{{$p := .Data.Access.Project}}
+<div class="row">
+    <div class="col-lg-8">
+        <h2 class="h5 mb-3">Create a repository</h2>
+        <div class="card">
+            <div class="card-body">
+                <form method="post" action="{{$p.URL "repos"}}" novalidate>
+                    {{template "csrf" .CSRFToken}}
+                    <div class="mb-3">
+                        <label class="form-label" for="name">Repository name</label>
+                        <input class="form-control font-monospace{{if index .Errors "name"}} is-invalid{{end}}" id="name" name="name"
+                               type="text" maxlength="100" required autofocus value="{{index .Form "name"}}">
+                        <div class="form-text">Letters, numbers, '.', '_' and '-'. Cannot be changed later.</div>
+                        {{template "fieldError" (index .Errors "name")}}
+                    </div>
+                    {{template "descriptionField" .}}
+                    {{template "visibilityFields" .}}
+                    {{if not $p.IsPublic}}<p class="small text-body-secondary">This project is private, so its repositories must be private too.</p>{{end}}
+                    <button class="btn btn-success" type="submit">Create repository</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{{end}}

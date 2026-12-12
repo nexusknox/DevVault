@@ -1,0 +1,51 @@
+{{define "head"}}
+<link rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/styles/github.min.css"
+      integrity="sha384-eFTL69TLRZTkNfYZOLM+G04821K1qZao/4QLJbet1pP4tcF+fdXq/9CdqAbWRl/L"
+      crossorigin="anonymous">
+{{end}}
+
+{{define "scripts"}}
+<script src="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js"
+        integrity="sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU"
+        crossorigin="anonymous"></script>
+{{end}}
+
+{{define "content"}}
+{{template "repoHeader" .Data}}
+{{$a := .Data.Access}}{{$p := $a.Project}}{{$r := $a.Repo}}{{$b := .Data.Blob}}{{$f := $b.File}}
+{{template "crumbs" (dict "Project" $p "Repo" $r "Crumbs" $b.Crumbs)}}
+
+<div class="card">
+    <div class="card-header d-flex flex-wrap align-items-center gap-3 small">
+        <span>{{$f.SizeLabel}}</span>
+        {{if $b.Content}}<span>{{$b.Lines}} line{{if ne $b.Lines 1}}s{{end}}</span>{{end}}
+        <span class="text-body-secondary">{{if $f.IsText}}Text{{else}}{{$f.ContentType}}{{end}}</span>
+        <span class="text-body-secondary">Updated {{datetime (ptr $f.UpdatedAt)}}{{if $f.UpdatedByName}} by @{{$f.UpdatedByName}}{{end}}</span>
+        <span class="text-body-secondary font-monospace d-none d-lg-inline" title="SHA-256">{{slice $f.SHA256 0 12}}</span>
+        <div class="ms-auto d-flex gap-2">
+            <a class="btn btn-outline-secondary btn-sm" href="{{$p.RawURL $r.Name $f.Path}}">Download</a>
+            {{if $a.CanWrite}}
+            <form method="post" action="{{$p.RepoURL $r.Name "delete-path"}}">
+                {{template "csrf" $.CSRFToken}}
+                <input type="hidden" name="path" value="{{$f.Path}}">
+                <button class="btn btn-outline-danger btn-sm" type="submit" data-confirm="Delete {{$f.Path}}?">Delete</button>
+            </form>
+            {{end}}
+        </div>
+    </div>
+    {{if $b.Content}}
+        {{/* The content is escaped by html/template. Highlighting only
+             runs for files up to 256 KiB to keep the page responsive. */}}
+        <pre class="file-view"><code class="language-{{highlightLang $f.Name}}"{{if le $f.Size 262144}} data-highlight{{end}}>{{$b.Content}}</code></pre>
+    {{else if $b.TooLarge}}
+        <div class="card-body text-center text-body-secondary py-5">This file is too large to display. <a href="{{$p.RawURL $r.Name $f.Path}}">Download it</a> instead.</div>
+    {{else if $f.IsImage}}
+        <div class="card-body text-center"><img class="file-image" src="{{$p.RawURL $r.Name $f.Path}}" alt="{{$f.Name}}"></div>
+    {{else if $f.IsText}}
+        <div class="card-body text-center text-body-secondary py-5">This file is empty.</div>
+    {{else}}
+        <div class="card-body text-center text-body-secondary py-5">Binary file not shown. <a href="{{$p.RawURL $r.Name $f.Path}}">Download it</a> to view it.</div>
+    {{end}}
+</div>
+{{end}}

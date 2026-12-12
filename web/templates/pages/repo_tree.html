@@ -1,0 +1,104 @@
+{{define "content"}}
+{{template "repoHeader" .Data}}
+{{$a := .Data.Access}}{{$p := $a.Project}}{{$r := $a.Repo}}{{$t := .Data.Tree}}{{$write := $a.CanWrite}}
+{{template "crumbs" (dict "Project" $p "Repo" $r "Crumbs" $t.Crumbs)}}
+
+<div class="card mb-4">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 repo-listing">
+            <thead class="table-light">
+                <tr><th>Name</th><th class="d-none d-md-table-cell">Last change</th><th class="text-end">Size</th>{{if $write}}<th></th>{{end}}</tr>
+            </thead>
+            <tbody>
+            {{if $t.Path}}
+                <tr>
+                    <td colspan="{{if $write}}4{{else}}3{{end}}">
+                        {{$n := len $t.Crumbs}}
+                        <a class="text-decoration-none" href="{{if eq $n 1}}{{$p.RepoURL $r.Name}}{{else}}{{$p.TreeURL $r.Name (index $t.Crumbs (sub $n 2)).Path}}{{end}}">..</a>
+                    </td>
+                </tr>
+            {{end}}
+            {{range $t.Directories}}
+                <tr>
+                    <td><span class="entry-icon d-inline-block" aria-hidden="true">&#128193;</span>
+                        <a class="text-decoration-none font-monospace" href="{{$p.TreeURL $r.Name .Path}}">{{.Name}}/</a></td>
+                    <td class="d-none d-md-table-cell small text-body-secondary">{{date .CreatedAt}}</td>
+                    <td class="text-end small text-body-secondary">—</td>
+                    {{if $write}}
+                    <td class="text-end">
+                        <form method="post" action="{{$p.RepoURL $r.Name "delete-path"}}">
+                            {{template "csrf" $.CSRFToken}}
+                            <input type="hidden" name="path" value="{{.Path}}">
+                            <button class="btn btn-link btn-sm text-danger p-0" type="submit"
+                                    data-confirm="Delete the directory {{.Path}} and everything in it?">Delete</button>
+                        </form>
+                    </td>
+                    {{end}}
+                </tr>
+            {{end}}
+            {{range $t.Files}}
+                <tr>
+                    <td><span class="entry-icon d-inline-block" aria-hidden="true">&#128196;</span>
+                        <a class="text-decoration-none font-monospace" href="{{$p.BlobURL $r.Name .Path}}">{{.Name}}</a></td>
+                    <td class="d-none d-md-table-cell small text-body-secondary">
+                        {{date .UpdatedAt}}{{if .UpdatedByName}} by @{{.UpdatedByName}}{{end}}</td>
+                    <td class="text-end small text-body-secondary">{{.SizeLabel}}</td>
+                    {{if $write}}
+                    <td class="text-end">
+                        <form method="post" action="{{$p.RepoURL $r.Name "delete-path"}}">
+                            {{template "csrf" $.CSRFToken}}
+                            <input type="hidden" name="path" value="{{.Path}}">
+                            <button class="btn btn-link btn-sm text-danger p-0" type="submit"
+                                    data-confirm="Delete {{.Path}}?">Delete</button>
+                        </form>
+                    </td>
+                    {{end}}
+                </tr>
+            {{end}}
+            {{if and (not $t.Directories) (not $t.Files)}}
+                <tr><td colspan="{{if $write}}4{{else}}3{{end}}" class="text-center text-body-secondary py-4">
+                    {{if $t.Path}}This directory is empty.{{else}}This repository is empty.{{end}}
+                    {{if $write}} Upload files or create a directory below.{{end}}
+                </td></tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{{if $write}}
+<div class="row g-4">
+    <div class="col-lg-7">
+        <section class="card h-100" id="upload">
+            <div class="card-body">
+                <h2 class="h6">Upload files{{if $t.Path}} to <span class="font-monospace">{{$t.Path}}/</span>{{end}}</h2>
+                <form method="post" action="{{$p.RepoURL $r.Name "upload"}}" enctype="multipart/form-data" novalidate>
+                    {{template "csrf" $.CSRFToken}}
+                    <input type="hidden" name="dir" value="{{$t.Path}}">
+                    <input class="form-control mb-2{{if index .Errors "files"}} is-invalid{{end}}" type="file" name="files" multiple required aria-label="Files to upload">
+                    {{template "fieldError" (index .Errors "files")}}
+                    <div class="form-text mb-3">Up to {{.Data.Limits.MaxFilesPerUpload}} files, {{bytes .Data.Limits.MaxFileSize}} each.
+                        UTF-8 text files, images, PDF, ZIP, gzip and web fonts are accepted. Files with the same name are replaced.</div>
+                    <button class="btn btn-success btn-sm" type="submit">Upload</button>
+                </form>
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-5">
+        <section class="card h-100" id="new-directory">
+            <div class="card-body">
+                <h2 class="h6">New directory</h2>
+                <form method="post" action="{{$p.RepoURL $r.Name "dirs"}}" novalidate>
+                    {{template "csrf" $.CSRFToken}}
+                    <input type="hidden" name="dir" value="{{$t.Path}}">
+                    <input class="form-control font-monospace mb-2{{if index .Errors "name"}} is-invalid{{end}}" type="text" name="name"
+                           maxlength="1024" required placeholder="src/components" aria-label="Directory name" value="{{index .Form "name"}}">
+                    {{template "fieldError" (index .Errors "name")}}
+                    <button class="btn btn-outline-success btn-sm mt-2" type="submit">Create directory</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>
+{{end}}
+{{end}}

@@ -1,0 +1,29 @@
+{{define "content"}}
+{{template "projectHeader" .Data}}
+{{$a := .Data.Activity}}
+<div class="card">
+    <ul class="list-group list-group-flush">
+        {{range $a.Entries}}
+            <li class="list-group-item d-flex flex-wrap gap-2">
+                <span>
+                    {{if .ActorName}}<strong class="font-monospace">@{{.ActorName}}</strong>{{else}}<em class="text-body-secondary">deleted user</em>{{end}}
+                    {{.Label}}
+                    {{if .Target}}<span class="font-monospace activity-target">{{.Target}}</span>{{end}}
+                </span>
+                <span class="small text-body-secondary ms-auto" title="{{datetime (ptr .CreatedAt)}}">{{ago .CreatedAt}}</span>
+            </li>
+        {{else}}
+            <li class="list-group-item text-body-secondary">No activity yet.</li>
+        {{end}}
+    </ul>
+</div>
+{{if gt $a.TotalPages 1}}
+<nav class="mt-3" aria-label="Activity pages">
+    <ul class="pagination pagination-sm">
+        <li class="page-item{{if le $a.Page 1}} disabled{{end}}"><a class="page-link" href="?page={{sub $a.Page 1}}">Newer</a></li>
+        <li class="page-item disabled"><span class="page-link">Page {{$a.Page}} of {{$a.TotalPages}}</span></li>
+        <li class="page-item{{if ge $a.Page $a.TotalPages}} disabled{{end}}"><a class="page-link" href="?page={{add $a.Page 1}}">Older</a></li>
+    </ul>
+</nav>
+{{end}}
+{{end}}

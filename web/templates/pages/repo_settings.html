@@ -1,0 +1,58 @@
+{{define "content"}}
+{{template "repoHeader" .Data}}
+{{$a := .Data.Access}}{{$p := $a.Project}}{{$r := $a.Repo}}
+<div class="d-grid gap-4">
+    {{if not $a.ReadOnly}}
+    <section class="card" id="general">
+        <div class="card-body">
+            <h2 class="h5 mb-3">General</h2>
+            <form method="post" action="{{$p.RepoURL $r.Name "settings"}}" novalidate>
+                {{template "csrf" $.CSRFToken}}
+                {{template "descriptionField" .}}
+                {{template "visibilityFields" .}}
+                {{if not $p.IsPublic}}<p class="small text-body-secondary">This project is private, so the repository must stay private.</p>{{end}}
+                <button class="btn btn-success" type="submit">Save settings</button>
+            </form>
+        </div>
+    </section>
+    {{end}}
+
+    {{if not $p.IsArchived}}
+    <section class="card border-warning" id="archive">
+        <div class="card-body">
+            {{if $r.IsArchived}}
+                <h2 class="h5">Unarchive repository</h2>
+                <form method="post" action="{{$p.RepoURL $r.Name "unarchive"}}">
+                    {{template "csrf" $.CSRFToken}}
+                    <button class="btn btn-outline-secondary" type="submit">Unarchive this repository</button>
+                </form>
+            {{else}}
+                <h2 class="h5">Archive repository</h2>
+                <p class="small text-body-secondary">An archived repository is read-only until it is unarchived.</p>
+                <form method="post" action="{{$p.RepoURL $r.Name "archive"}}">
+                    {{template "csrf" $.CSRFToken}}
+                    <button class="btn btn-outline-warning" type="submit" data-confirm="Archive this repository?">Archive this repository</button>
+                </form>
+            {{end}}
+        </div>
+    </section>
+
+    <section class="card border-danger" id="delete">
+        <div class="card-body">
+            <h2 class="h5 text-danger">Delete repository</h2>
+            <p class="small text-body-secondary">This permanently deletes the repository and all of its files.</p>
+            <form method="post" action="{{$p.RepoURL $r.Name "delete"}}" novalidate>
+                {{template "csrf" $.CSRFToken}}
+                <label class="form-label" for="confirm">Type <code>{{$r.Name}}</code> to confirm</label>
+                <input class="form-control mb-3{{if index .Errors "confirm"}} is-invalid{{end}}" id="confirm" name="confirm"
+                       type="text" autocomplete="off" required>
+                {{template "fieldError" (index .Errors "confirm")}}
+                <button class="btn btn-danger" type="submit">Delete this repository</button>
+            </form>
+        </div>
+    </section>
+    {{else}}
+    <p class="text-body-secondary">Unarchive the project to change this repository.</p>
+    {{end}}
+</div>
+{{end}}

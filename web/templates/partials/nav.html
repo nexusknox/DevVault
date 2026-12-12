@@ -10,6 +10,7 @@
             {{with .CurrentUser}}
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/projects">Projects</a></li>
                     <li class="nav-item"><a class="nav-link" href="/orgs">Organizations</a></li>
                     {{if can . "admin.access"}}
                         <li class="nav-item"><a class="nav-link" href="/admin/users">Admin</a></li>

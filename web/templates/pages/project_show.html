@@ -1,0 +1,28 @@
+{{define "content"}}
+{{template "projectHeader" .Data}}
+{{$p := .Data.Access.Project}}
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="h5 mb-0">Repositories</h2>
+    {{if and (.Data.Access.Can "repo.manage") (not $p.IsArchived)}}
+        <a class="btn btn-success btn-sm" href="{{$p.URL "repos/new"}}">New repository</a>
+    {{end}}
+</div>
+<div class="list-group">
+    {{range .Data.Repos}}
+        <a class="list-group-item list-group-item-action" href="{{$p.RepoURL .Name}}">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <strong class="font-monospace">{{.Name}}</strong>
+                {{if and $p.IsPublic (eq (print .Visibility) "public")}}{{template "visibilityBadge" "public"}}{{else}}{{template "visibilityBadge" "private"}}{{end}}
+                {{if .IsArchived}}<span class="badge text-bg-warning">Archived</span>{{end}}
+                <span class="small text-body-secondary ms-auto">Updated {{date .UpdatedAt}}</span>
+            </div>
+            {{if .Description}}<div class="small text-body-secondary mt-1">{{.Description}}</div>{{end}}
+        </a>
+    {{else}}
+        <div class="list-group-item text-center text-body-secondary py-4">
+            {{if .Data.Access.Can "repo.manage"}}This project has no repositories yet. Create one to start uploading code.
+            {{else}}There are no repositories to show.{{end}}
+        </div>
+    {{end}}
+</div>
+{{end}}

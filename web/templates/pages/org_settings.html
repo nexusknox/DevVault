@@ -43,7 +43,8 @@
     <section class="card border-danger" id="delete">
         <div class="card-body">
             <h2 class="h5 text-danger">Delete organization</h2>
-            <p class="small text-body-secondary">This removes the organization, its memberships and invitations. It cannot be undone.</p>
+            <p class="small text-body-secondary">This removes the organization, its memberships and invitations. It cannot be undone.
+                Delete the organization's projects first.</p>
             <form method="post" action="/orgs/{{$org.Slug}}/delete" novalidate>
                 {{template "csrf" $.CSRFToken}}
                 <label class="form-label" for="confirm">Type <code>{{$org.Slug}}</code> to confirm</label>

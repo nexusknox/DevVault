@@ -1,0 +1,97 @@
+{{define "content"}}
+{{template "projectHeader" .Data}}
+{{$p := .Data.Access.Project}}{{$manage := .Data.Access.Can "project.members.manage"}}{{$roles := .Data.Roles}}
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h5">Members</h2>
+                <p class="small text-body-secondary">
+                    {{if $p.IsOrgProject}}
+                        Owners and administrators of <a href="/orgs/{{$p.OwnerName}}">{{$p.OwnerName}}</a> own this project;
+                        other organization members can read it. The roles below grant more access.
+                    {{else}}
+                        <span class="font-monospace">@{{$p.OwnerName}}</span> owns this project. The people below were given access.
+                    {{end}}
+                </p>
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead><tr><th>Member</th><th>Role</th><th class="text-end">Actions</th></tr></thead>
+                        <tbody>
+                        {{range .Data.Members}}
+                            <tr>
+                                <td>{{.DisplayName}} <span class="text-body-secondary font-monospace small">@{{.Username}}</span></td>
+                                <td>
+                                    {{if $manage}}
+                                        <form class="d-flex gap-2" method="post" action="{{$p.URL "members"}}/{{.UserID}}/role">
+                                            {{template "csrf" $.CSRFToken}}
+                                            <select class="form-select form-select-sm w-auto" name="role" aria-label="Role of {{.Username}}">
+                                                {{$cur := .Role}}
+                                                {{range $roles}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.Label}}</option>{{end}}
+                                            </select>
+                                            <button class="btn btn-outline-secondary btn-sm" type="submit">Save</button>
+                                        </form>
+                                    {{else}}
+                                        <span class="badge text-bg-light">{{.Role.Label}}</span>
+                                    {{end}}
+                                </td>
+                                <td class="text-end">
+                                    {{if or $manage (eq .UserID $.CurrentUser.ID)}}
+                                        <form method="post" action="{{$p.URL "members"}}/{{.UserID}}/remove">
+                                            {{template "csrf" $.CSRFToken}}
+                                            <button class="btn btn-outline-danger btn-sm" type="submit"
+                                                    data-confirm="Remove @{{.Username}} from the project?">{{if eq .UserID $.CurrentUser.ID}}Leave{{else}}Remove{{end}}</button>
+                                        </form>
+                                    {{end}}
+                                </td>
+                            </tr>
+                        {{else}}
+                            <tr><td colspan="3" class="text-body-secondary">No one has been added to this project yet.</td></tr>
+                        {{end}}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card mb-4">
+            <div class="card-body small">
+                <h2 class="h6">Roles</h2>
+                <dl class="mb-0">
+                    <dt>Read</dt><dd>View the project and download files.</dd>
+                    <dt>Write</dt><dd>Also upload files, create directories and delete files.</dd>
+                    <dt>Admin</dt><dd>Also manage repositories, members and project settings.</dd>
+                    <dt>Owner</dt><dd>Also delete the project.</dd>
+                </dl>
+            </div>
+        </div>
+        {{if $manage}}
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h6">Add a member</h2>
+                <form method="post" action="{{$p.URL "members"}}" novalidate>
+                    {{template "csrf" $.CSRFToken}}
+                    <div class="mb-2">
+                        <label class="form-label small" for="username">Username</label>
+                        <input class="form-control{{if index .Errors "username"}} is-invalid{{end}}" id="username" name="username"
+                               type="text" maxlength="40" required value="{{index .Form "username"}}">
+                        {{template "fieldError" (index .Errors "username")}}
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small" for="role">Role</label>
+                        <select class="form-select{{if index .Errors "role"}} is-invalid{{end}}" id="role" name="role">
+                            {{$sel := index .Form "role"}}
+                            {{range $roles}}<option value="{{.}}"{{if eq (print .) $sel}} selected{{end}}>{{.Label}}</option>{{end}}
+                        </select>
+                        {{template "fieldError" (index .Errors "role")}}
+                    </div>
+                    {{if $p.IsOrgProject}}<p class="form-text">Only members of the organization can be added.</p>{{end}}
+                    <button class="btn btn-success btn-sm" type="submit">Add member</button>
+                </form>
+            </div>
+        </div>
+        {{end}}
+    </div>
+</div>
+{{end}}
