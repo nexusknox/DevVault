@@ -152,3 +152,28 @@ func TestOrganizationAndSMTPSettings(t *testing.T) {
 		t.Errorf("valid settings rejected: %v", err)
 	}
 }
+
+func TestRepositorySettings(t *testing.T) {
+	cfg, err := LoadFrom(envMap(validEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Repo.MaxFileSize != 5<<20 || cfg.Repo.MaxFilesPerUpload != 20 {
+		t.Errorf("repository defaults: %+v", cfg.Repo)
+	}
+
+	env := validEnv()
+	env["MAX_UPLOAD_SIZE"] = "1000"
+	env["REPO_MAX_FILE_SIZE"] = "2000"
+	env["REPO_MAX_FILES_PER_UPLOAD"] = "0"
+	_, err = LoadFrom(envMap(env))
+	if err == nil || !strings.Contains(err.Error(), "REPO_MAX_FILE_SIZE") || !strings.Contains(err.Error(), "REPO_MAX_FILES_PER_UPLOAD") {
+		t.Errorf("expected repository limit errors, got %v", err)
+	}
+
+	env["REPO_MAX_FILE_SIZE"] = "1000"
+	env["REPO_MAX_FILES_PER_UPLOAD"] = "5"
+	if cfg, err = LoadFrom(envMap(env)); err != nil || cfg.Repo.MaxFileSize != 1000 || cfg.Repo.MaxFilesPerUpload != 5 {
+		t.Errorf("valid repository limits: %+v %v", cfg, err)
+	}
+}

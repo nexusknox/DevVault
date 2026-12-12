@@ -27,6 +27,7 @@ type Config struct {
 	Org       OrgConfig
 	SMTP      SMTPConfig
 	Storage   StorageConfig
+	Repo      RepoConfig
 	WebSocket WebSocketConfig
 }
 
@@ -71,6 +72,16 @@ type SMTPConfig struct {
 type StorageConfig struct {
 	Root          string
 	MaxUploadSize int64
+}
+
+// RepoConfig limits repository file uploads.
+type RepoConfig struct {
+	// MaxFileSize is the largest file that can be uploaded to a
+	// repository. It cannot exceed StorageConfig.MaxUploadSize, which
+	// bounds the whole upload request.
+	MaxFileSize int64
+	// MaxFilesPerUpload is how many files one upload may contain.
+	MaxFilesPerUpload int
 }
 
 type WebSocketConfig struct {
@@ -154,6 +165,10 @@ func LoadFrom(lookup LookupFunc) (*Config, error) {
 			Root:          r.str("STORAGE_ROOT", "./storage"),
 			MaxUploadSize: int64(r.integer("MAX_UPLOAD_SIZE", 10<<20)),
 		},
+		Repo: RepoConfig{
+			MaxFileSize:       int64(r.integer("REPO_MAX_FILE_SIZE", 5<<20)),
+			MaxFilesPerUpload: r.integer("REPO_MAX_FILES_PER_UPLOAD", 20),
+		},
 		WebSocket: WebSocketConfig{
 			AllowedOrigins: r.list("WEBSOCKET_ALLOWED_ORIGINS"),
 		},
@@ -214,6 +229,12 @@ func (c *Config) validate(r *reader) {
 	}
 	if c.Storage.Root == "" {
 		r.fail("STORAGE_ROOT must not be empty")
+	}
+	if c.Repo.MaxFileSize <= 0 || c.Repo.MaxFileSize > c.Storage.MaxUploadSize {
+		r.fail("REPO_MAX_FILE_SIZE must be positive and at most MAX_UPLOAD_SIZE (%d)", c.Storage.MaxUploadSize)
+	}
+	if c.Repo.MaxFilesPerUpload < 1 || c.Repo.MaxFilesPerUpload > 100 {
+		r.fail("REPO_MAX_FILES_PER_UPLOAD must be between 1 and 100")
 	}
 	for _, o := range c.WebSocket.AllowedOrigins {
 		if u, err := url.Parse(o); err != nil || u.Scheme == "" || u.Host == "" || u.Path != "" {
