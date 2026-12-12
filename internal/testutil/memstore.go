@@ -39,8 +39,8 @@ func (c *Clock) Advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-// MemoryStore implements the user, session and organization stores in
-// memory.
+// MemoryStore implements the user, session, organization and project
+// stores in memory.
 type MemoryStore struct {
 	mu          sync.Mutex
 	txMu        sync.Mutex
@@ -50,6 +50,13 @@ type MemoryStore struct {
 	orgs        map[int64]*models.Organization
 	members     map[memberKey]*models.OrgMember
 	invitations map[int64]*models.Invitation
+
+	projects       map[int64]*models.Project
+	projectMembers map[memberKey]*models.ProjectMember // keyed by {project, user}
+	activity       []*models.Activity
+	repos          map[int64]*models.Repository
+	dirs           map[int64]*models.RepoDirectory
+	files          map[int64]*models.RepoFile
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -59,6 +66,12 @@ func NewMemoryStore() *MemoryStore {
 		orgs:        map[int64]*models.Organization{},
 		members:     map[memberKey]*models.OrgMember{},
 		invitations: map[int64]*models.Invitation{},
+
+		projects:       map[int64]*models.Project{},
+		projectMembers: map[memberKey]*models.ProjectMember{},
+		repos:          map[int64]*models.Repository{},
+		dirs:           map[int64]*models.RepoDirectory{},
+		files:          map[int64]*models.RepoFile{},
 	}
 }
 

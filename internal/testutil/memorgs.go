@@ -117,6 +117,11 @@ func (s *MemoryOrgs) DeleteOrganization(_ context.Context, id int64) error {
 	if _, ok := s.m.orgs[id]; !ok {
 		return models.ErrNotFound
 	}
+	for _, p := range s.m.projects {
+		if p.OwnerOrgID != nil && *p.OwnerOrgID == id {
+			return models.ErrOwnerHasProjects
+		}
+	}
 	delete(s.m.orgs, id)
 	for k := range s.m.members {
 		if k.org == id {
@@ -225,6 +230,13 @@ func (s *MemoryOrgs) RemoveMember(_ context.Context, orgID, userID int64) error 
 		return models.ErrNotFound
 	}
 	delete(s.m.members, k)
+	// Like the database, drop the user's roles in the organization's
+	// projects.
+	for pk := range s.m.projectMembers {
+		if p := s.m.projects[pk.org]; pk.user == userID && p != nil && p.OwnerOrgID != nil && *p.OwnerOrgID == orgID {
+			delete(s.m.projectMembers, pk)
+		}
+	}
 	return nil
 }
 
