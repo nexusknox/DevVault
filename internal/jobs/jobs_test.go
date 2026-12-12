@@ -93,3 +93,21 @@ func TestInvitationExpiryTask(t *testing.T) {
 		t.Errorf("run: %v, calls %d", err, e.calls.Load())
 	}
 }
+
+type fakeOrphanCleaner struct{ calls atomic.Int32 }
+
+func (f *fakeOrphanCleaner) CleanupOrphanedFiles(context.Context) (int64, error) {
+	f.calls.Add(1)
+	return 3, nil
+}
+
+func TestStorageCleanupTask(t *testing.T) {
+	c := &fakeOrphanCleaner{}
+	task := jobs.StorageCleanupTask(c, time.Hour, testutil.DiscardLogger())
+	if task.Name != "storage-cleanup" || task.Interval != time.Hour {
+		t.Errorf("task = %+v", task)
+	}
+	if err := task.Run(context.Background()); err != nil || c.calls.Load() != 1 {
+		t.Errorf("run: %v, calls %d", err, c.calls.Load())
+	}
+}

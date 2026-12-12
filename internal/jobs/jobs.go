@@ -134,3 +134,29 @@ func InvitationExpiryTask(e InvitationExpirer, interval time.Duration, logger *s
 		},
 	}
 }
+
+// OrphanCleaner deletes stored files that nothing refers to.
+type OrphanCleaner interface {
+	CleanupOrphanedFiles(ctx context.Context) (int64, error)
+}
+
+// StorageCleanupTask returns a task that removes orphaned stored files,
+// such as contents left behind when a database change failed after the
+// file was written.
+func StorageCleanupTask(c OrphanCleaner, interval time.Duration, logger *slog.Logger) Task {
+	return Task{
+		Name:     "storage-cleanup",
+		Interval: interval,
+		Timeout:  5 * time.Minute,
+		Run: func(ctx context.Context) error {
+			n, err := c.CleanupOrphanedFiles(ctx)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				logger.Info("orphaned files removed", "count", n)
+			}
+			return nil
+		},
+	}
+}

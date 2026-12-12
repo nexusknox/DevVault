@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidKey(t *testing.T) {
@@ -86,5 +87,55 @@ func TestLocalRejectsTraversal(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(secret); string(b) != "top secret" {
 		t.Error("file outside the root was modified")
+	}
+}
+
+func TestLocalListAndDeleteObject(t *testing.T) {
+	dir := t.TempDir()
+	l, err := OpenLocal(filepath.Join(dir, "storage"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+
+	if objs, err := l.List("repos"); err != nil || len(objs) != 0 {
+		t.Fatalf("missing prefix: %v %v", objs, err)
+	}
+	l.Put("repos/1/a", strings.NewReader("a"))
+	l.Put("repos/2/b", strings.NewReader("b"))
+	l.Put("org-logos/x.png", strings.NewReader("x"))
+	tmp := filepath.Join(dir, "storage", "repos", "1", ".tmp-0123")
+	os.WriteFile(tmp, []byte("partial"), 0o600)
+
+	objs, err := l.List("repos")
+	if err != nil || len(objs) != 3 {
+		t.Fatalf("List: %+v %v", objs, err)
+	}
+	var temp Object
+	for _, o := range objs {
+		if o.ModTime.IsZero() || time.Since(o.ModTime) > time.Hour {
+			t.Errorf("mod time of %s: %v", o.Key, o.ModTime)
+		}
+		if o.Temp {
+			temp = o
+		}
+	}
+	if temp.Key != "repos/1/.tmp-0123" {
+		t.Fatalf("temporary file not reported: %+v", objs)
+	}
+	if err := l.DeleteObject(temp); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(tmp); !errors.Is(err, os.ErrNotExist) {
+		t.Error("temporary file not deleted")
+	}
+	if err := l.DeleteObject(Object{Key: "../secret/.tmp-1", Temp: true}); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("DeleteObject traversal: %v", err)
+	}
+	if err := l.DeleteObject(Object{Key: "repos/1/a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.List("../"); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("List traversal: %v", err)
 	}
 }

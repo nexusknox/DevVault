@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"time"
 )
 
 var (
@@ -122,6 +123,69 @@ func (l *Local) Delete(key string) error {
 		return ErrInvalidKey
 	}
 	if err := l.root.Remove(key); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("delete file: %w", err)
+	}
+	return nil
+}
+
+// Object describes a stored file.
+type Object struct {
+	// Key is the file's storage key, or for an abandoned temporary file
+	// its path below the root.
+	Key     string
+	ModTime time.Time
+	// Temp marks a temporary file left behind by an interrupted Put.
+	Temp bool
+}
+
+// List returns every file below the directory prefix (a valid key), in
+// lexical order. A missing directory yields no files.
+func (l *Local) List(prefix string) ([]Object, error) {
+	if !ValidKey(prefix) {
+		return nil, ErrInvalidKey
+	}
+	var out []Object
+	err := fs.WalkDir(l.root.FS(), prefix, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) && p == prefix {
+				return fs.SkipAll
+			}
+			return err
+		}
+		if d.IsDir() || !d.Type().IsRegular() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		obj := Object{Key: p, ModTime: info.ModTime()}
+		if strings.HasPrefix(d.Name(), ".tmp-") {
+			obj.Temp = true
+		} else if !ValidKey(p) {
+			return nil // not created by Put; leave it alone
+		}
+		out = append(out, obj)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list %s: %w", prefix, err)
+	}
+	return out, nil
+}
+
+// DeleteObject removes a file returned by List, including abandoned
+// temporary files, which Delete refuses because their names are not
+// valid keys.
+func (l *Local) DeleteObject(o Object) error {
+	if !o.Temp {
+		return l.Delete(o.Key)
+	}
+	dir, name := path.Split(o.Key)
+	if !strings.HasPrefix(name, ".tmp-") || (dir != "" && !ValidKey(strings.TrimSuffix(dir, "/"))) {
+		return ErrInvalidKey
+	}
+	if err := l.root.Remove(o.Key); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("delete file: %w", err)
 	}
 	return nil
