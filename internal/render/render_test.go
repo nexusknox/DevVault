@@ -31,6 +31,47 @@ var (
 		Status: models.InvitationPending, ExpiresAt: time.Now().Add(time.Hour)}
 )
 
+var (
+	ownerID   = int64(1)
+	project   = models.Project{ID: 5, OwnerUserID: &ownerID, OwnerName: "jane", Name: "app", Description: "<b>bold</b>", Visibility: models.VisibilityPublic}
+	repo      = models.Repository{ID: 6, ProjectID: 5, Name: "web", Visibility: models.VisibilityPublic, Description: "Site"}
+	sum       = strings.Repeat("ab", 32)
+	repoFiles = []models.RepoFile{
+		{ID: 1, Name: "main.go", Path: "src/main.go", Size: 2048, IsText: true, SHA256: sum, UpdatedByName: "jane"},
+		{ID: 2, Name: "logo.png", Path: "src/logo.png", Size: 10, ContentType: "image/png", SHA256: sum},
+	}
+)
+
+func projectData(tab string, role models.ProjectRole) map[string]any {
+	return map[string]any{
+		"Tab":     tab,
+		"Access":  &service.ProjectAccess{Project: &project, Role: role, UserID: 1},
+		"Repos":   []models.Repository{repo},
+		"Members": []models.ProjectMember{{UserID: 2, Username: "bob", Role: models.ProjectRoleWrite}},
+		"Roles":   models.ProjectMemberRoles,
+		"Activity": &service.ActivityPage{Page: 1, TotalPages: 3, Entries: []models.Activity{
+			{Action: models.ActivityFileUploaded, Target: "web/<script>.go", ActorName: "jane", CreatedAt: time.Now()},
+			{Action: models.ActivityProjectCreated},
+		}},
+	}
+}
+
+func repoAccess(role models.ProjectRole) *service.RepoAccess {
+	return &service.RepoAccess{ProjectAccess: &service.ProjectAccess{Project: &project, Role: role, UserID: 1}, Repo: &repo}
+}
+
+func repoData(tab string, role models.ProjectRole, content string) map[string]any {
+	file := repoFiles[0]
+	return map[string]any{
+		"Tab":    tab,
+		"Access": repoAccess(role),
+		"Limits": service.ProjectConfig{MaxFileSize: 5 << 20, MaxFilesPerUpload: 20},
+		"Tree": &service.TreePage{Path: "src", Crumbs: service.Breadcrumbs("src"),
+			Directories: []models.RepoDirectory{{ID: 3, Name: "util", Path: "src/util"}}, Files: repoFiles},
+		"Blob": &service.BlobPage{File: &file, Crumbs: service.Breadcrumbs(file.Path), Content: content},
+	}
+}
+
 func orgData(tab string) map[string]any {
 	return map[string]any{
 		"Tab":    tab,
@@ -64,18 +105,30 @@ func TestAllPagesRender(t *testing.T) {
 			"Memberships": []models.Membership{{Organization: org, Role: models.OrgRoleOwner, MemberCount: 2}},
 			"Invitations": []models.Invitation{inv},
 		}},
-		"org_new":      {CurrentUser: user, Errors: validation.Errors{"slug": "taken"}},
-		"org_show":     {CurrentUser: user, Data: orgData("overview")},
-		"org_members":  {CurrentUser: user, Data: orgData("members")},
-		"org_settings": {CurrentUser: user, Data: orgData("settings"), Errors: validation.Errors{"logo": "bad"}},
-		"invitations":  {CurrentUser: user, Data: []models.Invitation{inv}},
-		"invitation":   {CurrentUser: user, Data: map[string]any{"Invitation": &inv, "Expired": false}},
+		"dashboard_with_projects": {CurrentUser: user, Data: map[string]any{"ActiveSessions": 1, "Projects": []models.Project{project}}},
+		"org_new":                 {CurrentUser: user, Errors: validation.Errors{"slug": "taken"}},
+		"org_show":                {CurrentUser: user, Data: orgData("overview")},
+		"org_members":             {CurrentUser: user, Data: orgData("members")},
+		"org_settings":            {CurrentUser: user, Data: orgData("settings"), Errors: validation.Errors{"logo": "bad"}},
+		"invitations":             {CurrentUser: user, Data: []models.Invitation{inv}},
+		"invitation":              {CurrentUser: user, Data: map[string]any{"Invitation": &inv, "Expired": false}},
+
+		"projects":         {CurrentUser: user, Data: []models.Project{project}},
+		"project_new":      {CurrentUser: user, Form: map[string]string{"owner": "acme"}, Data: map[string]any{"Owners": []models.ProjectOwner{{UserID: 1, Name: "jane"}, {OrgID: 3, Name: "acme"}}}},
+		"project_show":     {CurrentUser: user, Data: projectData("repos", models.ProjectRoleOwner)},
+		"project_settings": {CurrentUser: user, Data: projectData("settings", models.ProjectRoleOwner), Errors: validation.Errors{"confirm": "x"}},
+		"project_members":  {CurrentUser: user, Data: projectData("members", models.ProjectRoleOwner)},
+		"project_activity": {CurrentUser: user, Data: projectData("activity", models.ProjectRoleRead)},
+		"repo_new":         {CurrentUser: user, Data: projectData("repos", models.ProjectRoleAdmin)},
+		"repo_tree":        {CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, ""), Errors: validation.Errors{"files": "bad"}},
+		"repo_blob":        {CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, "package main\n")},
+		"repo_settings":    {CurrentUser: user, Data: repoData("settings", models.ProjectRoleAdmin, "")},
 	}
 	for page, data := range pages {
 		t.Run(page, func(t *testing.T) {
 			data.CSRFToken = "tok123"
 			rec := httptest.NewRecorder()
-			r.Render(rec, http.StatusOK, page, data)
+			r.Render(rec, http.StatusOK, strings.TrimSuffix(page, "_with_projects"), data)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body)
 			}
@@ -138,5 +191,68 @@ func TestOrgPagesEscapeAndHideActions(t *testing.T) {
 		if strings.Contains(body, hidden) {
 			t.Errorf("ordinary member sees %s action", hidden)
 		}
+	}
+}
+
+func TestRepositoryPagesEscapeContent(t *testing.T) {
+	r := newRenderer(t)
+	user := &models.User{ID: 1, Username: "jane", Status: models.UserActive, Role: models.RoleUser}
+	rec := httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "repo_blob", &render.PageData{CurrentUser: user,
+		Data: repoData("code", models.ProjectRoleRead, `</code><script>alert(1)</script><img src=x onerror=alert(2)>`)})
+	body := rec.Body.String()
+	if strings.Contains(body, "<script>alert(1)") || strings.Contains(body, "<img src=x") {
+		t.Error("file content was not escaped")
+	}
+	if !strings.Contains(body, "&lt;script&gt;alert(1)&lt;/script&gt;") {
+		t.Error("escaped content missing")
+	}
+	if !strings.Contains(body, `class="language-go" data-highlight`) || !strings.Contains(body, "highlight.min.js") ||
+		!strings.Contains(body, `integrity="sha384-`) {
+		t.Error("syntax highlighting not set up")
+	}
+
+	rec = httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "project_activity", &render.PageData{CurrentUser: user, Data: projectData("activity", models.ProjectRoleRead)})
+	if body := rec.Body.String(); strings.Contains(body, "<script>.go") || strings.Contains(body, "<b>bold</b>") {
+		t.Error("activity or description not escaped")
+	}
+}
+
+func TestRepositoryPagesHideActionsFromReaders(t *testing.T) {
+	r := newRenderer(t)
+	user := &models.User{ID: 2, Username: "bob", Status: models.UserActive, Role: models.RoleUser}
+	checks := map[string]map[string]any{
+		"repo_tree":       repoData("code", models.ProjectRoleRead, ""),
+		"repo_blob":       repoData("code", models.ProjectRoleRead, "x"),
+		"project_show":    projectData("repos", models.ProjectRoleRead),
+		"project_members": projectData("members", models.ProjectRoleRead),
+	}
+	for page, data := range checks {
+		rec := httptest.NewRecorder()
+		r.Render(rec, http.StatusOK, page, &render.PageData{CurrentUser: user, Data: data})
+		body := rec.Body.String()
+		for _, hidden := range []string{"/upload\"", "/dirs\"", "/delete-path\"", "/app/settings\"", "/web/settings\"", "/repos/new\"", "/role\"", "/members\" novalidate"} {
+			if strings.Contains(body, hidden) {
+				t.Errorf("%s: reader sees %s", page, hidden)
+			}
+		}
+	}
+
+	// Writers can upload, but an archived repository hides the forms.
+	data := repoData("code", models.ProjectRoleWrite, "")
+	rec := httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "repo_tree", &render.PageData{CurrentUser: user, Data: data})
+	if !strings.Contains(rec.Body.String(), "/upload\"") {
+		t.Error("writer cannot see the upload form")
+	}
+	archived := repo
+	now := time.Now()
+	archived.ArchivedAt = &now
+	data["Access"] = &service.RepoAccess{ProjectAccess: &service.ProjectAccess{Project: &project, Role: models.ProjectRoleWrite}, Repo: &archived}
+	rec = httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "repo_tree", &render.PageData{CurrentUser: user, Data: data})
+	if body := rec.Body.String(); strings.Contains(body, "/upload\"") || !strings.Contains(body, "read-only") {
+		t.Error("archived repository still offers uploads")
 	}
 }
