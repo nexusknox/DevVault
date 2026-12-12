@@ -91,6 +91,11 @@ func (h *Handlers) CreateRepo(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) renderTree(w http.ResponseWriter, r *http.Request, status int, p *render.PageData, dir string) {
 	owner, project, repo := rv(r)
 	tp, err := h.Projects.Tree(r.Context(), userIDFrom(r), owner, project, repo, dir)
+	if errors.Is(err, models.ErrNotFound) && status != http.StatusOK && dir != "" {
+		// A form named a directory that is invalid or gone: show the
+		// validation errors on the repository root instead.
+		tp, err = h.Projects.Tree(r.Context(), userIDFrom(r), owner, project, repo, "")
+	}
 	if err != nil {
 		h.projectError(w, r, err)
 		return
