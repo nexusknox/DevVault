@@ -19,6 +19,7 @@ type DashboardData struct {
 	ActiveSessions int
 	Memberships    []models.Membership
 	Invitations    []models.Invitation
+	Projects       []models.Project
 }
 
 // Dashboard renders the signed-in user's dashboard.
@@ -39,8 +40,13 @@ func (h *Handlers) Dashboard(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, err)
 		return
 	}
+	projects, err := h.Projects.ListForUser(r.Context(), u.ID)
+	if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
 	p := h.page(w, r, "Dashboard")
-	p.Data = DashboardData{ActiveSessions: len(sessions), Memberships: ms, Invitations: invs}
+	p.Data = DashboardData{ActiveSessions: len(sessions), Memberships: ms, Invitations: invs, Projects: projects}
 	h.Renderer.Render(w, http.StatusOK, "dashboard", p)
 }
 

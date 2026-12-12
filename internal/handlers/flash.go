@@ -30,6 +30,24 @@ var flashMessages = map[string]flashMessage{
 	"invitation_expired":   {"This invitation has expired. Ask an organization owner or administrator to invite you again.", "warning"},
 	"invitation_closed":    {"This invitation is no longer pending.", "warning"},
 	"already_member":       {"You are already a member of this organization.", "info"},
+
+	"project_created":        {"Your project has been created.", "success"},
+	"project_updated":        {"The project settings have been saved.", "success"},
+	"project_archived":       {"The project has been archived. It is now read-only.", "success"},
+	"project_unarchived":     {"The project has been unarchived.", "success"},
+	"project_deleted":        {"The project has been deleted.", "success"},
+	"project_member_added":   {"The member has been added to the project.", "success"},
+	"project_role_changed":   {"The member's project role has been changed.", "success"},
+	"project_member_removed": {"The member has been removed from the project.", "success"},
+	"project_left":           {"You have left the project.", "success"},
+	"repo_created":           {"Your repository has been created.", "success"},
+	"repo_updated":           {"The repository settings have been saved.", "success"},
+	"repo_archived":          {"The repository has been archived. It is now read-only.", "success"},
+	"repo_unarchived":        {"The repository has been unarchived.", "success"},
+	"repo_deleted":           {"The repository has been deleted.", "success"},
+	"files_uploaded":         {"Your files have been uploaded.", "success"},
+	"dir_created":            {"The directory has been created.", "success"},
+	"path_deleted":           {"The item has been deleted.", "success"},
 }
 
 // flashMessage is a fixed message and its Bootstrap alert style.

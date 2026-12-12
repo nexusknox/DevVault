@@ -51,6 +51,7 @@ type Deps struct {
 	Account    AccountService
 	Admin      AdminService
 	Orgs       OrgService
+	Projects   ProjectService
 	Renderer   *render.Renderer
 	Cookie     middleware.SessionCookie
 	Logger     *slog.Logger

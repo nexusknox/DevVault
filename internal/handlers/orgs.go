@@ -47,6 +47,8 @@ type OrgPageData struct {
 	InviteLink    string
 	InviteEmailed bool
 	Roles         []models.OrgRole
+	// Projects are the organization's projects (overview tab only).
+	Projects []models.Project
 }
 
 // OrgListData is shown on the organizations index.
@@ -157,9 +159,16 @@ func (h *Handlers) renderOrg(w http.ResponseWriter, r *http.Request, status int,
 	h.Renderer.Render(w, status, page, p)
 }
 
-// OrgOverview shows an organization's profile and members.
+// OrgOverview shows an organization's profile, projects and members.
 func (h *Handlers) OrgOverview(w http.ResponseWriter, r *http.Request) {
-	h.renderOrg(w, r, http.StatusOK, "org_show", "overview", nil, nil)
+	u := middleware.UserFrom(r.Context())
+	h.renderOrg(w, r, http.StatusOK, "org_show", "overview", nil, func(d *OrgPageData) {
+		ps, err := h.Projects.OrgProjects(r.Context(), u.ID, d.Access.Org.ID)
+		if err != nil {
+			h.Logger.ErrorContext(r.Context(), "list organization projects", "org_id", d.Access.Org.ID, "err", err)
+		}
+		d.Projects = ps
+	})
 }
 
 // OrgMembers shows member management and invitations.

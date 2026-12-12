@@ -34,6 +34,7 @@ type app struct {
 	url      string
 	csrf     *middleware.CSRF
 	orgs     *service.OrgService
+	projects *service.ProjectService
 	files    *testutil.MemoryFiles
 	outbox   *testutil.Outbox
 	users    *testutil.MemoryUsers
@@ -60,8 +61,11 @@ func newApp(t *testing.T) *app {
 	files, outbox := testutil.NewMemoryFiles(), &testutil.Outbox{}
 	orgSvc := service.NewOrgService(store.Orgs(), store.OrgTx(), users, files, outbox,
 		service.OrgConfig{BaseURL: "http://devvault.test", InvitationTTL: 30 * time.Minute}, logger, service.WithClock(clock.Now))
+	projectSvc := service.NewProjectService(store.Projects(), store.ProjectTx(), users, files,
+		service.ProjectConfig{MaxFileSize: 1 << 10, MaxFilesPerUpload: 3}, logger, service.WithClock(clock.Now))
 	h := handlers.New(handlers.Deps{
 		Orgs:           orgSvc,
+		Projects:       projectSvc,
 		Now:            clock.Now,
 		Auth:           authSvc,
 		Account:        service.NewAccountService(users, sessions, hasher, logger, service.WithClock(clock.Now)),
@@ -76,7 +80,7 @@ func newApp(t *testing.T) *app {
 	srv := httptest.NewServer(h.Routes(web.Static()))
 	t.Cleanup(srv.Close)
 	csrf := middleware.NewCSRF(testSecret, false, 0, logger, nil)
-	return &app{url: srv.URL, csrf: csrf, orgs: orgSvc, files: files, outbox: outbox, users: users, sessions: sessions, clock: clock, authn: authSvc}
+	return &app{url: srv.URL, csrf: csrf, orgs: orgSvc, projects: projectSvc, files: files, outbox: outbox, users: users, sessions: sessions, clock: clock, authn: authSvc}
 }
 
 // client returns an HTTP client with its own cookie jar that does not

@@ -56,6 +56,43 @@ func (h *Handlers) Routes(static fs.FS) http.Handler {
 	handle("POST /orgs/{org}/logo/delete", signedIn, h.RemoveOrgLogo)
 	handle("POST /orgs/{org}/delete", signedIn, h.DeleteOrg)
 
+	// Projects and repositories. Pages of public projects and
+	// repositories are open to anonymous visitors (public); the service
+	// decides what each user may see. Everything that changes data
+	// requires signing in.
+	public := noStore
+	handle("GET /projects", signedIn, h.ProjectList)
+	handle("GET /projects/new", signedIn, h.NewProjectForm)
+	handle("POST /projects", signedIn, h.CreateProject)
+	handle("GET /projects/{owner}/{project}", public, h.ProjectOverview)
+	handle("GET /projects/{owner}/{project}/settings", signedIn, h.ProjectSettings)
+	handle("POST /projects/{owner}/{project}/settings", signedIn, h.UpdateProject)
+	handle("POST /projects/{owner}/{project}/archive", signedIn, h.ArchiveProject)
+	handle("POST /projects/{owner}/{project}/unarchive", signedIn, h.UnarchiveProject)
+	handle("POST /projects/{owner}/{project}/delete", signedIn, h.DeleteProject)
+	handle("GET /projects/{owner}/{project}/members", signedIn, h.ProjectMembers)
+	handle("POST /projects/{owner}/{project}/members", signedIn, h.AddProjectMember)
+	handle("POST /projects/{owner}/{project}/members/{user}/role", signedIn, h.ChangeProjectMemberRole)
+	handle("POST /projects/{owner}/{project}/members/{user}/remove", signedIn, h.RemoveProjectMember)
+	handle("GET /projects/{owner}/{project}/activity", signedIn, h.ProjectActivity)
+	handle("GET /projects/{owner}/{project}/repos/new", signedIn, h.NewRepoForm)
+	handle("POST /projects/{owner}/{project}/repos", signedIn, h.CreateRepo)
+
+	repo := "/projects/{owner}/{project}/repos/{repo}"
+	handle("GET "+repo, public, h.RepoTree)
+	handle("GET "+repo+"/tree/{path...}", public, h.RepoTree)
+	handle("GET "+repo+"/blob/{path...}", public, h.RepoBlob)
+	handle("GET "+repo+"/raw/{path...}", public, h.RepoRaw)
+	handle("GET "+repo+"/archive", public, h.RepoArchive)
+	handle("POST "+repo+"/upload", signedIn, h.UploadFiles)
+	handle("POST "+repo+"/dirs", signedIn, h.CreateDirectory)
+	handle("POST "+repo+"/delete-path", signedIn, h.DeletePath)
+	handle("GET "+repo+"/settings", signedIn, h.RepoSettings)
+	handle("POST "+repo+"/settings", signedIn, h.UpdateRepo)
+	handle("POST "+repo+"/archive", signedIn, h.ArchiveRepo)
+	handle("POST "+repo+"/unarchive", signedIn, h.UnarchiveRepo)
+	handle("POST "+repo+"/delete", signedIn, h.DeleteRepo)
+
 	handle("GET /invitations", signedIn, h.Invitations)
 	handle("GET /invitations/{token}", signedIn, h.InvitationByToken)
 	handle("POST /invitations/{id}/accept", signedIn, h.AcceptInvitation)
