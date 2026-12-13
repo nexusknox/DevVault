@@ -311,7 +311,10 @@ func (s *ProjectService) Tree(ctx context.Context, userID int64, owner, project,
 type BlobPage struct {
 	Access *RepoAccess
 	File   *models.RepoFile
-	Crumbs []Crumb
+	// Version is the earlier version being shown, or nil for the current
+	// contents. File still describes the file as it is now.
+	Version *models.FileVersion
+	Crumbs  []Crumb
 	// Content is the file's text when it is a text file of at most
 	// MaxDisplayBytes. Templates escape it; it is never executed.
 	Content  string
@@ -340,16 +343,9 @@ func (s *ProjectService) Blob(ctx context.Context, userID int64, owner, project,
 		page.TooLarge = true
 		return page, nil
 	}
-	r, err := s.files.Open(f.StorageKey)
-	if err != nil {
-		return nil, fmt.Errorf("open file %d: %w", f.ID, err)
+	if page.Content, err = s.readText(f.StorageKey, MaxDisplayBytes); err != nil {
+		return nil, fmt.Errorf("file %d: %w", f.ID, err)
 	}
-	defer r.Close()
-	b, err := io.ReadAll(io.LimitReader(r, MaxDisplayBytes))
-	if err != nil {
-		return nil, fmt.Errorf("read file %d: %w", f.ID, err)
-	}
-	page.Content = string(b)
 	return page, nil
 }
 
@@ -469,11 +465,13 @@ type FileUpload struct {
 	Content io.Reader
 }
 
-// UploadResult lists the paths that were added or replaced.
+// UploadResult lists the paths that were added, replaced with a new
+// version, or left alone because their contents did not change.
 type UploadResult struct {
-	Dir     string
-	Created []string
-	Updated []string
+	Dir       string
+	Created   []string
+	Updated   []string
+	Unchanged []string
 }
 
 type preparedFile struct {
@@ -482,11 +480,15 @@ type preparedFile struct {
 	data                        []byte
 }
 
-// Upload stores files in the directory dirPath ("" for the root),
-// replacing files with the same name. Every file is validated (name, size,
-// type) before anything is stored, and all metadata changes happen in one
-// transaction: either every file is uploaded or none is.
-func (s *ProjectService) Upload(ctx context.Context, userID int64, owner, project, repo, dirPath string, uploads []FileUpload) (*UploadResult, error) {
+// Upload stores files in the directory dirPath ("" for the root). A file
+// with the same name as an existing one becomes that file's next version;
+// the earlier versions stay available. Uploading identical contents
+// records nothing. message is an optional description of the change.
+// Every file is validated (name, size, type) before anything is stored,
+// and all metadata changes happen in one transaction under the repository
+// lock: either every file is uploaded or none is, and concurrent uploads
+// to one path become consecutive versions.
+func (s *ProjectService) Upload(ctx context.Context, userID int64, owner, project, repo, dirPath, message string, uploads []FileUpload) (*UploadResult, error) {
 	a, err := repoAccess(ctx, s.store, userID, owner, project, repo)
 	if err != nil {
 		return nil, err
@@ -500,6 +502,10 @@ func (s *ProjectService) Upload(ctx context.Context, userID int64, owner, projec
 	dir, problem := validation.CleanRepoPath(dirPath)
 	if problem != "" {
 		return nil, fieldError("files", problem)
+	}
+	message, err = cleanVersionMessage(message)
+	if err != nil {
+		return nil, err
 	}
 	prepared, err := s.prepare(uploads)
 	if err != nil {
@@ -518,9 +524,9 @@ func (s *ProjectService) Upload(ctx context.Context, userID int64, owner, projec
 	}
 
 	res := &UploadResult{}
-	var replaced []string
+	var unused []string
 	err = s.inTx(ctx, func(tx ProjectStore) error {
-		res.Created, res.Updated, replaced = nil, nil, nil
+		res.Created, res.Updated, res.Unchanged, unused = nil, nil, nil, nil
 		a, err := lockedRepo(ctx, tx, userID, owner, project, repo, authz.RepoWrite)
 		if err != nil {
 			return err
@@ -543,25 +549,32 @@ func (s *ProjectService) Upload(ctx context.Context, userID int64, owner, projec
 			} else if !errors.Is(err, models.ErrNotFound) {
 				return err
 			}
+			content := models.FileVersion{StorageKey: p.key, Size: int64(len(p.data)), ContentType: p.contentType,
+				IsText: p.isText, SHA256: p.sum, AuthorID: &userID}
 			existing, err := tx.GetFile(ctx, a.Repo.ID, full)
 			switch {
+			case err == nil && existing.SHA256 == p.sum:
+				unused = append(unused, p.key)
+				res.Unchanged = append(res.Unchanged, existing.Path)
 			case err == nil:
-				replaced = append(replaced, existing.StorageKey)
-				existing.StorageKey, existing.Size, existing.ContentType = p.key, int64(len(p.data)), p.contentType
-				existing.IsText, existing.SHA256, existing.UpdatedBy = p.isText, p.sum, &userID
-				if err := tx.UpdateFileContent(ctx, existing); err != nil {
+				content.Message = defaultMessage(message, "Update "+existing.Name)
+				if _, err := s.addVersion(ctx, tx, userID, existing, content); err != nil {
 					return err
 				}
 				res.Updated = append(res.Updated, existing.Path)
-				err = s.record(ctx, tx, a.Project.ID, userID, models.ActivityFileUpdated, repoTarget(a.Repo, existing.Path))
-				if err != nil {
+				if err := s.record(ctx, tx, a.Project.ID, userID, models.ActivityFileUpdated, repoTarget(a.Repo, existing.Path)); err != nil {
 					return err
 				}
 			case errors.Is(err, models.ErrNotFound):
 				f := &models.RepoFile{RepositoryID: a.Repo.ID, DirectoryID: parentID, Name: p.name, Path: full,
-					StorageKey: p.key, Size: int64(len(p.data)), ContentType: p.contentType, IsText: p.isText,
+					StorageKey: p.key, Size: content.Size, ContentType: p.contentType, IsText: p.isText,
 					SHA256: p.sum, CreatedBy: &userID}
 				if err := tx.CreateFile(ctx, f); err != nil {
+					return err
+				}
+				content.FileID, content.Version = f.ID, f.Version
+				content.Message = defaultMessage(message, "Add "+f.Name)
+				if err := tx.CreateFileVersion(ctx, &content); err != nil {
 					return err
 				}
 				res.Created = append(res.Created, full)
@@ -578,7 +591,7 @@ func (s *ProjectService) Upload(ctx context.Context, userID int64, owner, projec
 		s.deleteFiles(ctx, keysOf(prepared))
 		return nil, err
 	}
-	s.deleteFiles(ctx, replaced)
+	s.deleteFiles(ctx, unused)
 	return res, nil
 }
 
@@ -713,10 +726,14 @@ func (s *ProjectService) DeletePath(ctx context.Context, userID int64, owner, pr
 		}
 		f, err := tx.GetFile(ctx, a.Repo.ID, clean)
 		if err == nil {
+			// The file goes with its whole history.
+			if keys, err = tx.StorageKeysForFile(ctx, f.ID); err != nil {
+				return err
+			}
 			if err := tx.DeleteFile(ctx, f.ID); err != nil {
 				return err
 			}
-			keys, deleted = []string{f.StorageKey}, f.Path
+			deleted = f.Path
 			return s.record(ctx, tx, a.Project.ID, userID, models.ActivityFileDeleted, repoTarget(a.Repo, f.Path))
 		}
 		if !errors.Is(err, models.ErrNotFound) {

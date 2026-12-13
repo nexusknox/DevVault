@@ -191,7 +191,7 @@ func (h *Handlers) UploadFiles(w http.ResponseWriter, r *http.Request) {
 			files = append(files, service.FileUpload{Name: fh.Filename, Content: f})
 		}
 	}
-	res, err := h.Projects.Upload(r.Context(), userIDFrom(r), owner, project, repo, dir, files)
+	res, err := h.Projects.Upload(r.Context(), userIDFrom(r), owner, project, repo, dir, r.FormValue("message"), files)
 	var ve *service.ValidationError
 	if errors.As(err, &ve) {
 		p := h.page(w, r, "")

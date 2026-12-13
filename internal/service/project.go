@@ -68,6 +68,11 @@ type ProjectStore interface {
 	ListFiles(ctx context.Context, repoID int64, dirID *int64) ([]models.RepoFile, error)
 	ListAllFiles(ctx context.Context, repoID int64) ([]models.RepoFile, error)
 	DeleteFile(ctx context.Context, id int64) error
+	StorageKeysForFile(ctx context.Context, fileID int64) ([]string, error)
+
+	CreateFileVersion(ctx context.Context, v *models.FileVersion) error
+	GetFileVersion(ctx context.Context, fileID int64, version int) (*models.FileVersion, error)
+	ListFileVersions(ctx context.Context, fileID int64) ([]models.FileVersion, error)
 }
 
 // ProjectTxFunc runs fn inside a database transaction, passing a store

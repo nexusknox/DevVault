@@ -160,7 +160,7 @@ func TestProjectVisibilityAndAccess(t *testing.T) {
 	if _, err := f.svc.CreateRepo(ctx, bob.ID, "jane", "open", service.RepoInput{Name: "x", Visibility: "private"}); !errors.Is(err, service.ErrForbidden) {
 		t.Errorf("visitor creates repository: %v", err)
 	}
-	if _, err := f.svc.Upload(ctx, bob.ID, "jane", "open", "site", "", uploads("a.txt", "x")); !errors.Is(err, service.ErrForbidden) {
+	if _, err := f.svc.Upload(ctx, bob.ID, "jane", "open", "site", "", "", uploads("a.txt", "x")); !errors.Is(err, service.ErrForbidden) {
 		t.Errorf("visitor uploads: %v", err)
 	}
 	if err := f.svc.UpdateProject(ctx, bob.ID, "jane", "open", service.ProjectInput{Visibility: "private"}); !errors.Is(err, service.ErrForbidden) {
@@ -202,14 +202,14 @@ func TestProjectMembers(t *testing.T) {
 	if err := add(bob, "carol", models.ProjectRoleWrite); !errors.Is(err, service.ErrForbidden) {
 		t.Errorf("reader adds member: %v", err)
 	}
-	if _, err := f.svc.Upload(ctx, bob.ID, "acme", "api", "server", "", uploads("a.txt", "x")); !errors.Is(err, service.ErrForbidden) {
+	if _, err := f.svc.Upload(ctx, bob.ID, "acme", "api", "server", "", "", uploads("a.txt", "x")); !errors.Is(err, service.ErrForbidden) {
 		t.Errorf("reader uploads: %v", err)
 	}
 
 	if err := add(jane, "@bob", models.ProjectRoleWrite); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Upload(ctx, bob.ID, "acme", "api", "server", "", uploads("a.txt", "x")); err != nil {
+	if _, err := f.svc.Upload(ctx, bob.ID, "acme", "api", "server", "", "", uploads("a.txt", "x")); err != nil {
 		t.Errorf("writer uploads: %v", err)
 	}
 	if _, err := f.svc.CreateRepo(ctx, bob.ID, "acme", "api", service.RepoInput{Name: "x", Visibility: "private"}); !errors.Is(err, service.ErrForbidden) {
@@ -290,7 +290,7 @@ func TestArchivedProjectsAndRepositoriesAreReadOnly(t *testing.T) {
 	if err := f.svc.SetRepoArchived(ctx, jane.ID, "jane", "app", "web", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", uploads("a.txt", "x")); !errors.Is(err, service.ErrArchived) {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", uploads("a.txt", "x")); !errors.Is(err, service.ErrArchived) {
 		t.Errorf("upload to archived repository: %v", err)
 	}
 	if _, err := f.svc.CreateDirectory(ctx, jane.ID, "jane", "app", "web", "", "src"); !errors.Is(err, service.ErrArchived) {
@@ -302,14 +302,14 @@ func TestArchivedProjectsAndRepositoriesAreReadOnly(t *testing.T) {
 	if err := f.svc.SetRepoArchived(ctx, jane.ID, "jane", "app", "web", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", uploads("a.txt", "x")); err != nil {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", uploads("a.txt", "x")); err != nil {
 		t.Errorf("upload after unarchiving: %v", err)
 	}
 
 	if err := f.svc.SetProjectArchived(ctx, jane.ID, "jane", "app", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", uploads("b.txt", "x")); !errors.Is(err, service.ErrArchived) {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", uploads("b.txt", "x")); !errors.Is(err, service.ErrArchived) {
 		t.Errorf("upload to archived project: %v", err)
 	}
 	if _, err := f.svc.CreateRepo(ctx, jane.ID, "jane", "app", service.RepoInput{Name: "x", Visibility: "private"}); !errors.Is(err, service.ErrArchived) {
@@ -333,7 +333,7 @@ func TestUploadAndBrowse(t *testing.T) {
 	p := f.project(t, jane, "jane", "app", models.VisibilityPrivate)
 	f.repo(t, jane, "jane", "app", "web", models.VisibilityPrivate)
 	up := func(dir string, files []service.FileUpload) (*service.UploadResult, error) {
-		return f.svc.Upload(ctx, jane.ID, "jane", "app", "web", dir, files)
+		return f.svc.Upload(ctx, jane.ID, "jane", "app", "web", dir, "", files)
 	}
 
 	if path, err := f.svc.CreateDirectory(ctx, jane.ID, "jane", "app", "web", "", "src/util/"); err != nil || path != "src/util" {
@@ -369,13 +369,13 @@ func TestUploadAndBrowse(t *testing.T) {
 		t.Errorf("blob of a directory: %v", err)
 	}
 
-	// Re-uploading a file replaces it and removes the old contents.
+	// Re-uploading a file makes a new version and keeps the old contents.
 	before := f.files.Keys()
 	res, err = up("src", uploads("Main.go", "package main // v2\n"))
 	if err != nil || len(res.Updated) != 1 || res.Updated[0] != "src/main.go" {
 		t.Fatalf("replace: %+v %v", res, err)
 	}
-	if after := f.files.Keys(); len(after) != len(before) {
+	if after := f.files.Keys(); len(after) != len(before)+1 {
 		t.Errorf("stored files after replace: %d, before %d", len(after), len(before))
 	}
 	r, file, err := f.svc.OpenFile(ctx, jane.ID, "jane", "app", "web", "src/main.go")
@@ -384,7 +384,7 @@ func TestUploadAndBrowse(t *testing.T) {
 	}
 	b, _ := io.ReadAll(r)
 	r.Close()
-	if string(b) != "package main // v2\n" || file.Size != int64(len(b)) || len(file.SHA256) != 64 {
+	if string(b) != "package main // v2\n" || file.Size != int64(len(b)) || len(file.SHA256) != 64 || file.Version != 2 {
 		t.Errorf("replaced content %q, %+v", b, file)
 	}
 
@@ -422,15 +422,15 @@ func TestUploadValidation(t *testing.T) {
 		"invalid encoding": uploads("latin1.txt", "caf\xe9"),
 	}
 	for name, files := range cases {
-		_, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", files)
+		_, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", files)
 		if fieldErrors(t, err)["files"] == "" {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "../..", uploads("a.txt", "x")); fieldErrors(t, err)["files"] == "" {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "../..", "", uploads("a.txt", "x")); fieldErrors(t, err)["files"] == "" {
 		t.Errorf("upload into a traversal path: %v", err)
 	}
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "missing", uploads("a.txt", "x")); fieldErrors(t, err)["files"] == "" {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "missing", "", uploads("a.txt", "x")); fieldErrors(t, err)["files"] == "" {
 		t.Errorf("upload into a missing directory: %v", err)
 	}
 	if keys := f.files.Keys(); len(keys) != 0 {
@@ -442,7 +442,7 @@ func TestUploadValidation(t *testing.T) {
 
 	// Accepted binary formats are stored as binary and never as text.
 	png := "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", uploads("logo.png", png, "empty.txt", "")); err != nil {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", uploads("logo.png", png, "empty.txt", "")); err != nil {
 		t.Fatal(err)
 	}
 	blob, _ := f.svc.Blob(ctx, jane.ID, "jane", "app", "web", "logo.png")
@@ -467,10 +467,10 @@ func TestDirectoriesAndDeletion(t *testing.T) {
 	if _, err := mkdir("", "src/a/b"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "src/a", uploads("x.txt", "x", "y.txt", "y")); err != nil {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "src/a", "", uploads("x.txt", "x", "y.txt", "y")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", uploads("keep.txt", "k")); err != nil {
+	if _, err := f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", uploads("keep.txt", "k")); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string][2]string{
@@ -523,7 +523,7 @@ func TestRepositoryArchiveDownload(t *testing.T) {
 	f.repo(t, jane, "jane", "app", "web", models.VisibilityPublic)
 	f.repo(t, jane, "jane", "app", "ops", models.VisibilityPrivate)
 	f.svc.CreateDirectory(ctx, jane.ID, "jane", "app", "web", "", "src/empty")
-	f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "src", uploads("main.go", "package main\n", "ünï.txt", "x"))
+	f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "src", "", uploads("main.go", "package main\n", "ünï.txt", "x"))
 
 	if _, _, err := f.svc.Archive(ctx, bob.ID, "jane", "app", "ops"); !errors.Is(err, models.ErrNotFound) {
 		t.Errorf("outsider downloads private repository: %v", err)
@@ -564,8 +564,8 @@ func TestDeleteProjectAndRepositoryCleanUpFiles(t *testing.T) {
 	f.project(t, jane, "jane", "app", models.VisibilityPrivate)
 	f.repo(t, jane, "jane", "app", "web", models.VisibilityPrivate)
 	f.repo(t, jane, "jane", "app", "api", models.VisibilityPrivate)
-	f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", uploads("a.txt", "a"))
-	f.svc.Upload(ctx, jane.ID, "jane", "app", "api", "", uploads("b.txt", "b"))
+	f.svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", uploads("a.txt", "a"))
+	f.svc.Upload(ctx, jane.ID, "jane", "app", "api", "", "", uploads("b.txt", "b"))
 
 	if err := f.svc.DeleteRepo(ctx, jane.ID, "jane", "app", "web", "wrong"); fieldErrors(t, err)["confirm"] == "" {
 		t.Errorf("delete repository without confirmation: %v", err)

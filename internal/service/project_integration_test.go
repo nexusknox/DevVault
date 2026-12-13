@@ -74,14 +74,14 @@ func TestProjectLifecycleWithPostgres(t *testing.T) {
 	if _, err := svc.CreateDirectory(ctx, bob.ID, "jane", "app", "web", "", "src/pkg"); err != nil {
 		t.Fatal(err)
 	}
-	res, err := svc.Upload(ctx, bob.ID, "jane", "app", "web", "src", uploads("main.go", "package main\n", "README.md", "# hi\n"))
+	res, err := svc.Upload(ctx, bob.ID, "jane", "app", "web", "src", "", uploads("main.go", "package main\n", "README.md", "# hi\n"))
 	if err != nil || len(res.Created) != 2 {
 		t.Fatalf("upload: %+v %v", res, err)
 	}
 	if n := storedFiles(t, dir); n != 2 {
 		t.Errorf("stored files = %d", n)
 	}
-	if _, err := svc.Upload(ctx, bob.ID, "jane", "app", "web", "src", uploads("pkg", "x")); fieldErrors(t, err)["files"] == "" {
+	if _, err := svc.Upload(ctx, bob.ID, "jane", "app", "web", "src", "", uploads("pkg", "x")); fieldErrors(t, err)["files"] == "" {
 		t.Errorf("file over a directory: %v", err)
 	}
 	if n := storedFiles(t, dir); n != 2 {
@@ -134,7 +134,7 @@ func TestConcurrentUploadsOfOnePath(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := svc.Upload(ctx, jane.ID, "jane", "app", "web", "", uploads("same.txt", fmt.Sprintf("version %d", i)))
+			_, err := svc.Upload(ctx, jane.ID, "jane", "app", "web", "", "", uploads("same.txt", fmt.Sprintf("version %d", i)))
 			errs <- err
 		}()
 	}
@@ -149,8 +149,8 @@ func TestConcurrentUploadsOfOnePath(t *testing.T) {
 	if err != nil || len(tree.Files) != 1 {
 		t.Fatalf("files after concurrent uploads: %+v %v", tree, err)
 	}
-	if got := storedFiles(t, dir); got != 1 {
-		t.Errorf("stored files = %d, want 1", got)
+	if got := storedFiles(t, dir); got != n {
+		t.Errorf("stored files = %d, want %d", got, n)
 	}
 	blob, _ := svc.Blob(ctx, jane.ID, "jane", "app", "web", "same.txt")
 	if !strings.HasPrefix(blob.Content, "version ") {

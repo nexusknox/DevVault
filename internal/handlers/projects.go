@@ -44,7 +44,7 @@ type ProjectService interface {
 	Blob(ctx context.Context, userID int64, owner, project, repo, filePath string) (*service.BlobPage, error)
 	OpenFile(ctx context.Context, userID int64, owner, project, repo, filePath string) (io.ReadSeekCloser, *models.RepoFile, error)
 	Archive(ctx context.Context, userID int64, owner, project, repo string) (*service.RepoAccess, func(io.Writer) error, error)
-	Upload(ctx context.Context, userID int64, owner, project, repo, dirPath string, files []service.FileUpload) (*service.UploadResult, error)
+	Upload(ctx context.Context, userID int64, owner, project, repo, dirPath, message string, files []service.FileUpload) (*service.UploadResult, error)
 	CreateDirectory(ctx context.Context, userID int64, owner, project, repo, parentPath, name string) (string, error)
 	DeletePath(ctx context.Context, userID int64, owner, project, repo, target string) (string, error)
 	Limits() service.ProjectConfig
