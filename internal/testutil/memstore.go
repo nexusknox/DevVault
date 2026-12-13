@@ -57,6 +57,7 @@ type MemoryStore struct {
 	repos          map[int64]*models.Repository
 	dirs           map[int64]*models.RepoDirectory
 	files          map[int64]*models.RepoFile
+	versions       map[int64][]*models.FileVersion // keyed by file ID
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -72,6 +73,7 @@ func NewMemoryStore() *MemoryStore {
 		repos:          map[int64]*models.Repository{},
 		dirs:           map[int64]*models.RepoDirectory{},
 		files:          map[int64]*models.RepoFile{},
+		versions:       map[int64][]*models.FileVersion{},
 	}
 }
 

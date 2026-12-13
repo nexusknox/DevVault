@@ -197,13 +197,38 @@ func (s *MemoryProjects) ListProjectsByOrg(_ context.Context, orgID int64) ([]mo
 
 func (s *MemoryProjects) StorageKeysForProject(_ context.Context, projectID int64) ([]string, error) {
 	defer s.lock()()
+	return s.keysLocked(func(f *models.RepoFile) bool {
+		r, ok := s.m.repos[f.RepositoryID]
+		return ok && r.ProjectID == projectID
+	}), nil
+}
+
+// keysLocked returns the distinct storage keys of the matching files and
+// of all their versions. Callers hold the lock.
+func (s *MemoryProjects) keysLocked(match func(*models.RepoFile) bool) []string {
+	seen := map[string]bool{}
 	var out []string
-	for _, f := range s.m.files {
-		if r, ok := s.m.repos[f.RepositoryID]; ok && r.ProjectID == projectID {
-			out = append(out, f.StorageKey)
+	add := func(k string) {
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, k)
 		}
 	}
-	return out, nil
+	for id, f := range s.m.files {
+		if match(f) {
+			add(f.StorageKey)
+			for _, v := range s.m.versions[id] {
+				add(v.StorageKey)
+			}
+		}
+	}
+	return out
+}
+
+// deleteFileLocked removes a file with its versions. Callers hold the lock.
+func (s *MemoryProjects) deleteFileLocked(id int64) {
+	delete(s.m.files, id)
+	delete(s.m.versions, id)
 }
 
 func (s *MemoryProjects) GetOwner(_ context.Context, name string) (models.ProjectOwner, error) {
@@ -448,7 +473,7 @@ func (s *MemoryProjects) deleteRepoLocked(id int64) {
 	}
 	for fid, f := range s.m.files {
 		if f.RepositoryID == id {
-			delete(s.m.files, fid)
+			s.deleteFileLocked(fid)
 		}
 	}
 }
@@ -464,24 +489,14 @@ func (s *MemoryProjects) DeleteRepository(_ context.Context, id int64) error {
 
 func (s *MemoryProjects) StorageKeysForRepository(_ context.Context, repoID int64) ([]string, error) {
 	defer s.lock()()
-	var out []string
-	for _, f := range s.m.files {
-		if f.RepositoryID == repoID {
-			out = append(out, f.StorageKey)
-		}
-	}
-	return out, nil
+	return s.keysLocked(func(f *models.RepoFile) bool { return f.RepositoryID == repoID }), nil
 }
 
 func (s *MemoryProjects) StorageKeysUnder(_ context.Context, repoID int64, dirPath string) ([]string, error) {
 	defer s.lock()()
-	var out []string
-	for _, f := range s.m.files {
-		if f.RepositoryID == repoID && strings.HasPrefix(f.Path, dirPath+"/") {
-			out = append(out, f.StorageKey)
-		}
-	}
-	return out, nil
+	return s.keysLocked(func(f *models.RepoFile) bool {
+		return f.RepositoryID == repoID && strings.HasPrefix(f.Path, dirPath+"/")
+	}), nil
 }
 
 // --- directories ---
@@ -572,7 +587,7 @@ func (s *MemoryProjects) DeleteDirectory(_ context.Context, id int64) error {
 	}
 	for fid, f := range s.m.files {
 		if f.RepositoryID == d.RepositoryID && strings.HasPrefix(f.Path, prefix) {
-			delete(s.m.files, fid)
+			s.deleteFileLocked(fid)
 		}
 	}
 	return nil
@@ -600,6 +615,7 @@ func (s *MemoryProjects) CreateFile(_ context.Context, f *models.RepoFile) error
 	f.CreatedAt = time.Now()
 	f.UpdatedAt = f.CreatedAt
 	f.UpdatedBy = f.CreatedBy
+	f.Version = 1
 	cp := *f
 	s.m.files[f.ID] = &cp
 	return nil
@@ -612,6 +628,7 @@ func (s *MemoryProjects) UpdateFileContent(_ context.Context, f *models.RepoFile
 		return models.ErrNotFound
 	}
 	e.StorageKey, e.Size, e.ContentType, e.IsText, e.SHA256, e.UpdatedBy = f.StorageKey, f.Size, f.ContentType, f.IsText, f.SHA256, f.UpdatedBy
+	e.Version = f.Version
 	e.UpdatedAt = time.Now()
 	return nil
 }
@@ -654,6 +671,82 @@ func (s *MemoryProjects) DeleteFile(_ context.Context, id int64) error {
 	if _, ok := s.m.files[id]; !ok {
 		return models.ErrNotFound
 	}
-	delete(s.m.files, id)
+	s.deleteFileLocked(id)
 	return nil
+}
+
+// --- file versions ---
+
+func (s *MemoryProjects) withAuthor(v *models.FileVersion) models.FileVersion {
+	cp := *v
+	cp.AuthorName = ""
+	if v.AuthorID != nil {
+		if u, ok := s.m.users[*v.AuthorID]; ok {
+			cp.AuthorName = u.Username
+		}
+	}
+	return cp
+}
+
+func (s *MemoryProjects) CreateFileVersion(_ context.Context, v *models.FileVersion) error {
+	defer s.lock()()
+	if _, ok := s.m.files[v.FileID]; !ok {
+		return errors.New("foreign key violation: file_versions_file_id_fkey")
+	}
+	if v.Version < 1 || len([]rune(v.Message)) > models.MaxVersionMessage {
+		return errors.New("check violation: file_versions")
+	}
+	for _, e := range s.m.versions[v.FileID] {
+		if e.Version == v.Version {
+			return models.ErrDuplicateVersion
+		}
+	}
+	v.ID = s.m.id()
+	v.CreatedAt = time.Now()
+	cp := *v
+	s.m.versions[v.FileID] = append(s.m.versions[v.FileID], &cp)
+	return nil
+}
+
+func (s *MemoryProjects) GetFileVersion(_ context.Context, fileID int64, version int) (*models.FileVersion, error) {
+	defer s.lock()()
+	for _, v := range s.m.versions[fileID] {
+		if v.Version == version {
+			cp := s.withAuthor(v)
+			return &cp, nil
+		}
+	}
+	return nil, models.ErrNotFound
+}
+
+func (s *MemoryProjects) ListFileVersions(_ context.Context, fileID int64) ([]models.FileVersion, error) {
+	defer s.lock()()
+	var out []models.FileVersion
+	for _, v := range s.m.versions[fileID] {
+		out = append(out, s.withAuthor(v))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Version > out[j].Version })
+	return out, nil
+}
+
+func (s *MemoryProjects) StorageKeysForFile(_ context.Context, fileID int64) ([]string, error) {
+	defer s.lock()()
+	return s.keysLocked(func(f *models.RepoFile) bool { return f.ID == fileID }), nil
+}
+
+// ReferencedStorageKeys reports which keys files or file versions still
+// use, like the PostgreSQL repository (organization logos excluded).
+func (s *MemoryProjects) ReferencedStorageKeys(_ context.Context, keys []string) (map[string]bool, error) {
+	defer s.lock()()
+	used := map[string]bool{}
+	for _, k := range s.keysLocked(func(*models.RepoFile) bool { return true }) {
+		used[k] = true
+	}
+	out := map[string]bool{}
+	for _, k := range keys {
+		if used[k] {
+			out[k] = true
+		}
+	}
+	return out, nil
 }
