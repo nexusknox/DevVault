@@ -1,6 +1,6 @@
 # TODO
 
-## Known gaps after Phase 3
+## Known gaps after Phase 4
 
 Each of these is deliberately deferred to the phase the spec assigns it to.
 
@@ -29,8 +29,8 @@ Each of these is deliberately deferred to the phase the spec assigns it to.
 
 ## Known limitations of Phase 3
 
-- [ ] Uploading a file with an existing name overwrites it. Version history and diffs arrive
-      in Phase 4, which will keep old contents instead of deleting them.
+- [x] Uploading a file with an existing name overwrote it. Since Phase 4 it adds a new version
+      and keeps the old contents.
 - [ ] Folder uploads keep only file names: browsers strip directory parts from multipart file
       names, so nested folders must be created first (`a/b/c` in one step) and filled one at a
       time.
@@ -46,6 +46,24 @@ Each of these is deliberately deferred to the phase the spec assigns it to.
       allowlist of binary formats is accepted. SVG and other active formats are only ever
       served as `text/plain` attachments.
 - [ ] Transferring projects between owners is not supported.
+
+## Known limitations of Phase 4
+
+- [ ] Deleting a file (or its directory, repository or project) deletes its whole history.
+      There is no trash or undelete. Phase 5 snapshots may need deleted files' versions; that
+      phase should decide whether to keep them (for example `ON DELETE RESTRICT` or soft deletes).
+- [ ] Versions are per file. There are no repository-wide commits, so changes to several files
+      can't be grouped or compared together. Phase 5 adds snapshots and change sets.
+- [ ] Files can't be renamed or moved, so history never follows a path change.
+- [ ] The diff is line-based only, with no word-level highlighting, side-by-side view or syntax
+      highlighting inside diffs. Whitespace changes can't be ignored.
+- [ ] Versions over 1 MiB or 20,000 lines per side are not diffed ("too large to diff"). The
+      Myers search gives up on regions with an edit distance above 2,000 lines and shows them
+      as removed and re-added (still correct, but not minimal).
+- [ ] The history page lists every version without paging.
+- [ ] Old versions count towards storage indefinitely. There are no retention limits or quotas
+      (quotas are in Phase 10).
+- [ ] Rolling back migration 0004 discards the version history (the current contents stay).
 
 ## Possible improvements (not yet in the spec)
 
@@ -67,8 +85,9 @@ Each of these is deliberately deferred to the phase the spec assigns it to.
 
 - [x] **Phase 2:** organizations, members, roles, invitations
 - [x] **Phase 3:** projects, repositories, file storage, ZIP download
-- [ ] **Phase 4:** file version history and diff viewer (waiting for approval)
-- [ ] **Phase 5:** snapshots, pull requests, reviews, inline comments, merge
+- [x] **Phase 4:** file version history and diff viewer
+- [ ] **Phase 5:** snapshots, pull requests, reviews, inline comments, merge (waiting for approval).
+      Reuse `internal/diff` and `service.Compare` for pull request diffs.
 - [ ] **Phase 6:** issues, labels, milestones
 - [ ] **Phase 7:** notifications, WebSockets, email preferences
 - [ ] **Phase 8:** dashboards and activity feeds
