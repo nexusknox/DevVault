@@ -13,23 +13,52 @@
 
 {{define "content"}}
 {{template "repoHeader" .Data}}
-{{$a := .Data.Access}}{{$p := $a.Project}}{{$r := $a.Repo}}{{$b := .Data.Blob}}{{$f := $b.File}}
+{{$a := .Data.Access}}{{$p := $a.Project}}{{$r := $a.Repo}}{{$b := .Data.Blob}}{{$f := $b.File}}{{$v := $b.Version}}
 {{template "crumbs" (dict "Project" $p "Repo" $r "Crumbs" $b.Crumbs)}}
 
+{{if $v}}
+<div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2">
+    <div>
+        You are viewing <strong class="font-monospace">{{$v.Label}}</strong> of this file
+        {{if eq $v.Version $f.Version}}(the current version){{else}}(the current version is {{$f.Version}}){{end}},
+        saved {{datetime (ptr $v.CreatedAt)}}{{if $v.AuthorName}} by @{{$v.AuthorName}}{{end}}:
+        <span class="version-message">{{$v.Message}}</span>
+    </div>
+    <div class="ms-auto d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="{{$p.BlobURL $r.Name $f.Path}}">View current</a>
+        <a class="btn btn-outline-secondary btn-sm" href="{{$p.CompareURL $r.Name $f.Path $v.Version $f.Version}}">Compare with current</a>
+        {{if and $a.CanWrite (ne $v.Version $f.Version)}}
+        <form method="post" action="{{$p.RestoreURL $r.Name $f.Path $v.Version}}">
+            {{template "csrf" $.CSRFToken}}
+            <button class="btn btn-warning btn-sm" type="submit"
+                    data-confirm="Restore {{$v.Label}} of {{$f.Path}}? It becomes a new version; nothing is deleted.">Restore this version</button>
+        </form>
+        {{end}}
+    </div>
+</div>
+{{end}}
+
+{{$size := $f.Size}}{{$isText := $f.IsText}}{{$isImage := $f.IsImage}}{{$raw := $p.RawURL $r.Name $f.Path}}
+{{if $v}}{{$size = $v.Size}}{{$isText = $v.IsText}}{{$isImage = $v.IsImage}}{{$raw = $p.VersionRawURL $r.Name $f.Path $v.Version}}{{end}}
 <div class="card">
     <div class="card-header d-flex flex-wrap align-items-center gap-3 small">
-        <span>{{$f.SizeLabel}}</span>
+        <span>{{bytes $size}}</span>
         {{if $b.Content}}<span>{{$b.Lines}} line{{if ne $b.Lines 1}}s{{end}}</span>{{end}}
-        <span class="text-body-secondary">{{if $f.IsText}}Text{{else}}{{$f.ContentType}}{{end}}</span>
+        <span class="text-body-secondary">{{if $isText}}Text{{else if $v}}{{$v.ContentType}}{{else}}{{$f.ContentType}}{{end}}</span>
+        {{if not $v}}
         <span class="text-body-secondary">Updated {{datetime (ptr $f.UpdatedAt)}}{{if $f.UpdatedByName}} by @{{$f.UpdatedByName}}{{end}}</span>
         <span class="text-body-secondary font-monospace d-none d-lg-inline" title="SHA-256">{{slice $f.SHA256 0 12}}</span>
+        {{else}}
+        <span class="text-body-secondary font-monospace d-none d-lg-inline" title="SHA-256">{{slice $v.SHA256 0 12}}</span>
+        {{end}}
         <div class="ms-auto d-flex gap-2">
-            <a class="btn btn-outline-secondary btn-sm" href="{{$p.RawURL $r.Name $f.Path}}">Download</a>
-            {{if $a.CanWrite}}
+            <a class="btn btn-outline-secondary btn-sm" href="{{$p.HistoryURL $r.Name $f.Path}}">History{{if $f.Version}} ({{$f.Version}}){{end}}</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{{$raw}}">Download</a>
+            {{if and $a.CanWrite (not $v)}}
             <form method="post" action="{{$p.RepoURL $r.Name "delete-path"}}">
                 {{template "csrf" $.CSRFToken}}
                 <input type="hidden" name="path" value="{{$f.Path}}">
-                <button class="btn btn-outline-danger btn-sm" type="submit" data-confirm="Delete {{$f.Path}}?">Delete</button>
+                <button class="btn btn-outline-danger btn-sm" type="submit" data-confirm="Delete {{$f.Path}} and its whole history?">Delete</button>
             </form>
             {{end}}
         </div>
@@ -37,15 +66,15 @@
     {{if $b.Content}}
         {{/* The content is escaped by html/template. Highlighting only
              runs for files up to 256 KiB to keep the page responsive. */}}
-        <pre class="file-view"><code class="language-{{highlightLang $f.Name}}"{{if le $f.Size 262144}} data-highlight{{end}}>{{$b.Content}}</code></pre>
+        <pre class="file-view"><code class="language-{{highlightLang $f.Name}}"{{if le $size 262144}} data-highlight{{end}}>{{$b.Content}}</code></pre>
     {{else if $b.TooLarge}}
-        <div class="card-body text-center text-body-secondary py-5">This file is too large to display. <a href="{{$p.RawURL $r.Name $f.Path}}">Download it</a> instead.</div>
-    {{else if $f.IsImage}}
-        <div class="card-body text-center"><img class="file-image" src="{{$p.RawURL $r.Name $f.Path}}" alt="{{$f.Name}}"></div>
-    {{else if $f.IsText}}
+        <div class="card-body text-center text-body-secondary py-5">This file is too large to display. <a href="{{$raw}}">Download it</a> instead.</div>
+    {{else if $isImage}}
+        <div class="card-body text-center"><img class="file-image" src="{{$raw}}" alt="{{$f.Name}}"></div>
+    {{else if $isText}}
         <div class="card-body text-center text-body-secondary py-5">This file is empty.</div>
     {{else}}
-        <div class="card-body text-center text-body-secondary py-5">Binary file not shown. <a href="{{$p.RawURL $r.Name $f.Path}}">Download it</a> to view it.</div>
+        <div class="card-body text-center text-body-secondary py-5">Binary file not shown. <a href="{{$raw}}">Download it</a> to view it.</div>
     {{end}}
 </div>
 {{end}}

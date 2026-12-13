@@ -77,8 +77,11 @@
                     <input type="hidden" name="dir" value="{{$t.Path}}">
                     <input class="form-control mb-2{{if index .Errors "files"}} is-invalid{{end}}" type="file" name="files" multiple required aria-label="Files to upload">
                     {{template "fieldError" (index .Errors "files")}}
+                    <input class="form-control form-control-sm mb-2{{if index .Errors "message"}} is-invalid{{end}}" type="text" name="message" maxlength="500"
+                           placeholder="Describe the change (optional)" aria-label="Change description" value="{{index .Form "message"}}">
+                    {{template "fieldError" (index .Errors "message")}}
                     <div class="form-text mb-3">Up to {{.Data.Limits.MaxFilesPerUpload}} files, {{bytes .Data.Limits.MaxFileSize}} each.
-                        UTF-8 text files, images, PDF, ZIP, gzip and web fonts are accepted. Files with the same name are replaced.</div>
+                        UTF-8 text files, images, PDF, ZIP, gzip and web fonts are accepted. A file with an existing name becomes its next version; earlier versions stay in its history.</div>
                     <button class="btn btn-success btn-sm" type="submit">Upload</button>
                 </form>
             </div>
