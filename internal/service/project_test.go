@@ -23,6 +23,11 @@ type projectFixture struct {
 
 func newProjectFixture(t *testing.T) *projectFixture {
 	t.Helper()
+	return newProjectFixtureWith(t, service.ProjectConfig{MaxFileSize: 64, MaxFilesPerUpload: 3})
+}
+
+func newProjectFixtureWith(t *testing.T, cfg service.ProjectConfig) *projectFixture {
+	t.Helper()
 	store := testutil.NewMemoryStore()
 	of := &orgFixture{
 		users:  store.Users(),
@@ -36,8 +41,7 @@ func newProjectFixture(t *testing.T) *projectFixture {
 		testutil.DiscardLogger(), service.WithClock(of.clock.Now))
 	f := &projectFixture{orgFixture: of, projects: store.Projects()}
 	f.svc = service.NewProjectService(f.projects, store.ProjectTx(), of.users, of.files,
-		service.ProjectConfig{MaxFileSize: 64, MaxFilesPerUpload: 3},
-		testutil.DiscardLogger(), service.WithClock(of.clock.Now))
+		cfg, testutil.DiscardLogger(), service.WithClock(of.clock.Now))
 	return f
 }
 
