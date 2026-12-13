@@ -117,9 +117,9 @@ func TestProjectLifecycleWithPostgres(t *testing.T) {
 	}
 }
 
-// Concurrent uploads of the same new path must leave exactly one file,
-// whose contents are those of the last committed upload, and no orphaned
-// stored files.
+// Concurrent uploads of the same path must leave exactly one file whose
+// history has one consecutive version per upload: no update is lost, and
+// the current contents are those of the last version.
 func TestConcurrentUploadsOfOnePath(t *testing.T) {
 	svc, db, dir := newPostgresProjectService(t)
 	ctx := context.Background()
@@ -152,8 +152,27 @@ func TestConcurrentUploadsOfOnePath(t *testing.T) {
 	if got := storedFiles(t, dir); got != n {
 		t.Errorf("stored files = %d, want %d", got, n)
 	}
+	hist, err := svc.History(ctx, jane.ID, "jane", "app", "web", "same.txt")
+	if err != nil || len(hist.Versions) != n || hist.File.Version != n {
+		t.Fatalf("history after concurrent uploads: %+v %v", hist, err)
+	}
+	seen := map[string]bool{}
+	for i, v := range hist.Versions {
+		if v.Version != n-i {
+			t.Errorf("versions out of sequence: position %d is v%d", i, v.Version)
+		}
+		page, err := svc.VersionBlob(ctx, jane.ID, "jane", "app", "web", "same.txt", v.Version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[page.Content] = true
+	}
+	if len(seen) != n {
+		t.Errorf("versions hold %d distinct uploads, want %d", len(seen), n)
+	}
 	blob, _ := svc.Blob(ctx, jane.ID, "jane", "app", "web", "same.txt")
-	if !strings.HasPrefix(blob.Content, "version ") {
-		t.Errorf("content = %q", blob.Content)
+	latest, _ := svc.VersionBlob(ctx, jane.ID, "jane", "app", "web", "same.txt", n)
+	if !strings.HasPrefix(blob.Content, "version ") || blob.Content != latest.Content {
+		t.Errorf("current content %q, latest version %q", blob.Content, latest.Content)
 	}
 }
