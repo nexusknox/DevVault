@@ -159,6 +159,7 @@ const (
 	ActivityFileUploaded      = "file.uploaded"
 	ActivityFileUpdated       = "file.updated"
 	ActivityFileDeleted       = "file.deleted"
+	ActivityFileRestored      = "file.restored"
 	ActivityDirCreated        = "directory.created"
 	ActivityDirDeleted        = "directory.deleted"
 )
@@ -179,6 +180,7 @@ var activityLabels = map[string]string{
 	ActivityFileUploaded:      "uploaded",
 	ActivityFileUpdated:       "updated",
 	ActivityFileDeleted:       "deleted file",
+	ActivityFileRestored:      "restored an earlier version of",
 	ActivityDirCreated:        "created directory",
 	ActivityDirDeleted:        "deleted directory",
 }
@@ -248,10 +250,12 @@ type RepoFile struct {
 	ContentType  string
 	IsText       bool
 	SHA256       string
-	CreatedBy    *int64
-	UpdatedBy    *int64
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Version is the number of the current version; see FileVersion.
+	Version   int
+	CreatedBy *int64
+	UpdatedBy *int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 
 	// UpdatedByName is the username of the last uploader, if known.
 	UpdatedByName string
@@ -294,6 +298,8 @@ var (
 	ErrDuplicateProject    = errors.New("a project with this name already exists")
 	ErrDuplicateRepository = errors.New("a repository with this name already exists")
 	ErrDuplicatePath       = errors.New("a file or directory with this path already exists")
+	// ErrDuplicateVersion is returned when a file version number is taken.
+	ErrDuplicateVersion = errors.New("this file version already exists")
 	// ErrOwnerHasProjects is returned when deleting an organization that
 	// still owns projects.
 	ErrOwnerHasProjects = errors.New("the owner still has projects")
