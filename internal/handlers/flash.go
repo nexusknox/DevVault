@@ -48,6 +48,8 @@ var flashMessages = map[string]flashMessage{
 	"files_uploaded":         {"Your files have been uploaded.", "success"},
 	"dir_created":            {"The directory has been created.", "success"},
 	"path_deleted":           {"The item has been deleted.", "success"},
+	"files_unchanged":        {"The uploaded files are identical to the current versions, so nothing changed.", "info"},
+	"version_restored":       {"The earlier version has been restored as a new version.", "success"},
 }
 
 // flashMessage is a fixed message and its Bootstrap alert style.

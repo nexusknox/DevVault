@@ -47,6 +47,11 @@ type ProjectService interface {
 	Upload(ctx context.Context, userID int64, owner, project, repo, dirPath, message string, files []service.FileUpload) (*service.UploadResult, error)
 	CreateDirectory(ctx context.Context, userID int64, owner, project, repo, parentPath, name string) (string, error)
 	DeletePath(ctx context.Context, userID int64, owner, project, repo, target string) (string, error)
+	History(ctx context.Context, userID int64, owner, project, repo, filePath string) (*service.HistoryPage, error)
+	VersionBlob(ctx context.Context, userID int64, owner, project, repo, filePath string, version int) (*service.BlobPage, error)
+	OpenVersion(ctx context.Context, userID int64, owner, project, repo, filePath string, version int) (io.ReadSeekCloser, *models.RepoFile, *models.FileVersion, error)
+	Compare(ctx context.Context, userID int64, owner, project, repo, filePath string, from, to int) (*service.ComparePage, error)
+	RestoreVersion(ctx context.Context, userID int64, owner, project, repo, filePath string, version int, message string) (*models.FileVersion, error)
 	Limits() service.ProjectConfig
 }
 

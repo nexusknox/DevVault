@@ -15,10 +15,12 @@ import (
 type RepoPageData struct {
 	Access *service.RepoAccess
 	// Tab is the active repository tab: code or settings.
-	Tab    string
-	Tree   *service.TreePage
-	Blob   *service.BlobPage
-	Limits service.ProjectConfig
+	Tab     string
+	Tree    *service.TreePage
+	Blob    *service.BlobPage
+	History *service.HistoryPage
+	Compare *service.ComparePage
+	Limits  service.ProjectConfig
 }
 
 func rv(r *http.Request) (owner, project, repo string) {
@@ -196,6 +198,7 @@ func (h *Handlers) UploadFiles(w http.ResponseWriter, r *http.Request) {
 	if errors.As(err, &ve) {
 		p := h.page(w, r, "")
 		p.Errors = ve.Fields
+		p.Form = map[string]string{"message": r.FormValue("message")}
 		h.renderTree(w, r, http.StatusUnprocessableEntity, p, dir)
 		return
 	}
@@ -203,7 +206,11 @@ func (h *Handlers) UploadFiles(w http.ResponseWriter, r *http.Request) {
 		h.projectError(w, r, err)
 		return
 	}
-	h.flash.set(w, "files_uploaded")
+	if len(res.Created)+len(res.Updated) == 0 {
+		h.flash.set(w, "files_unchanged")
+	} else {
+		h.flash.set(w, "files_uploaded")
+	}
 	http.Redirect(w, r, h.treeURL(r, res.Dir), http.StatusSeeOther)
 }
 
