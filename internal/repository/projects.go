@@ -365,14 +365,17 @@ func (r *ProjectRepository) keys(ctx context.Context, query string, args ...any)
 }
 
 // StorageKeysForProject returns the storage keys of every file in every
-// repository of a project.
+// repository of a project, including those of earlier versions.
 func (r *ProjectRepository) StorageKeysForProject(ctx context.Context, projectID int64) ([]string, error) {
 	return r.keys(ctx, `SELECT f.storage_key FROM repository_files f
+		JOIN repositories rp ON rp.id = f.repository_id WHERE rp.project_id = $1
+		UNION SELECT v.storage_key FROM file_versions v JOIN repository_files f ON f.id = v.file_id
 		JOIN repositories rp ON rp.id = f.repository_id WHERE rp.project_id = $1`, projectID)
 }
 
 // ReferencedStorageKeys returns the subset of keys that the database still
-// refers to, as repository file contents or organization logos.
+// refers to, as repository file contents (current or earlier versions) or
+// organization logos.
 func (r *ProjectRepository) ReferencedStorageKeys(ctx context.Context, keys []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(keys) == 0 {
@@ -380,6 +383,8 @@ func (r *ProjectRepository) ReferencedStorageKeys(ctx context.Context, keys []st
 	}
 	found, err := r.keys(ctx, `
 		SELECT storage_key FROM repository_files WHERE storage_key = ANY($1)
+		UNION
+		SELECT storage_key FROM file_versions WHERE storage_key = ANY($1)
 		UNION
 		SELECT logo_key FROM organizations WHERE logo_key = ANY($1)`, keys)
 	if err != nil {

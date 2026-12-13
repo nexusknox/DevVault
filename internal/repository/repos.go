@@ -113,16 +113,21 @@ func (r *ProjectRepository) DeleteRepository(ctx context.Context, id int64) erro
 }
 
 // StorageKeysForRepository returns the storage keys of every file in a
-// repository.
+// repository, including those of earlier versions.
 func (r *ProjectRepository) StorageKeysForRepository(ctx context.Context, repoID int64) ([]string, error) {
-	return r.keys(ctx, `SELECT storage_key FROM repository_files WHERE repository_id = $1`, repoID)
+	return r.keys(ctx, `SELECT f.storage_key FROM repository_files f WHERE f.repository_id = $1
+		UNION SELECT v.storage_key FROM file_versions v JOIN repository_files f ON f.id = v.file_id
+		WHERE f.repository_id = $1`, repoID)
 }
 
 // StorageKeysUnder returns the storage keys of every file below the
-// directory dirPath (exactly as stored) in a repository.
+// directory dirPath (exactly as stored) in a repository, including those
+// of earlier versions.
 func (r *ProjectRepository) StorageKeysUnder(ctx context.Context, repoID int64, dirPath string) ([]string, error) {
-	return r.keys(ctx, `SELECT storage_key FROM repository_files
-		WHERE repository_id = $1 AND starts_with(path, $2 || '/')`, repoID, dirPath)
+	return r.keys(ctx, `SELECT f.storage_key FROM repository_files f
+		WHERE f.repository_id = $1 AND starts_with(f.path, $2 || '/')
+		UNION SELECT v.storage_key FROM file_versions v JOIN repository_files f ON f.id = v.file_id
+		WHERE f.repository_id = $1 AND starts_with(f.path, $2 || '/')`, repoID, dirPath)
 }
 
 // --- directories ---
@@ -210,14 +215,14 @@ func (r *ProjectRepository) DeleteDirectory(ctx context.Context, id int64) error
 // --- files ---
 
 const fileSelect = `SELECT f.id, f.repository_id, f.directory_id, f.name, f.path, f.storage_key, f.size_bytes,
-		f.content_type, f.is_text, f.sha256, f.created_by, f.updated_by, f.created_at, f.updated_at,
+		f.content_type, f.is_text, f.sha256, f.version, f.created_by, f.updated_by, f.created_at, f.updated_at,
 		COALESCE(u.username, '')
 	FROM repository_files f LEFT JOIN users u ON u.id = f.updated_by`
 
 func scanFile(row scanner) (*models.RepoFile, error) {
 	var f models.RepoFile
 	err := row.Scan(&f.ID, &f.RepositoryID, &f.DirectoryID, &f.Name, &f.Path, &f.StorageKey, &f.Size,
-		&f.ContentType, &f.IsText, &f.SHA256, &f.CreatedBy, &f.UpdatedBy, &f.CreatedAt, &f.UpdatedAt, &f.UpdatedByName)
+		&f.ContentType, &f.IsText, &f.SHA256, &f.Version, &f.CreatedBy, &f.UpdatedBy, &f.CreatedAt, &f.UpdatedAt, &f.UpdatedByName)
 	if err != nil {
 		return nil, err
 	}
@@ -248,9 +253,9 @@ func (r *ProjectRepository) CreateFile(ctx context.Context, f *models.RepoFile) 
 		INSERT INTO repository_files (repository_id, directory_id, name, path, storage_key, size_bytes,
 			content_type, is_text, sha256, created_by, updated_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
-		RETURNING id, created_at, updated_at`,
+		RETURNING id, version, created_at, updated_at`,
 		f.RepositoryID, f.DirectoryID, f.Name, f.Path, f.StorageKey, f.Size, f.ContentType, f.IsText, f.SHA256, f.CreatedBy,
-	).Scan(&f.ID, &f.CreatedAt, &f.UpdatedAt)
+	).Scan(&f.ID, &f.Version, &f.CreatedAt, &f.UpdatedAt)
 	if uniqueViolation(err) == "repository_files_path_key" {
 		return models.ErrDuplicatePath
 	}
@@ -261,13 +266,14 @@ func (r *ProjectRepository) CreateFile(ctx context.Context, f *models.RepoFile) 
 	return nil
 }
 
-// UpdateFileContent points an existing file at new contents.
+// UpdateFileContent points an existing file at new contents and sets its
+// current version number.
 func (r *ProjectRepository) UpdateFileContent(ctx context.Context, f *models.RepoFile) error {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE repository_files
-		SET storage_key = $2, size_bytes = $3, content_type = $4, is_text = $5, sha256 = $6, updated_by = $7
+		SET storage_key = $2, size_bytes = $3, content_type = $4, is_text = $5, sha256 = $6, updated_by = $7, version = $8
 		WHERE id = $1`,
-		f.ID, f.StorageKey, f.Size, f.ContentType, f.IsText, f.SHA256, f.UpdatedBy)
+		f.ID, f.StorageKey, f.Size, f.ContentType, f.IsText, f.SHA256, f.UpdatedBy, f.Version)
 	if err != nil {
 		return fmt.Errorf("update file: %w", err)
 	}
