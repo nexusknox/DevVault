@@ -15,7 +15,7 @@ hosting, push/pull, or a Git server.
 | 1 | Project foundation and authentication | **Complete** |
 | 2 | Organizations and team management | **Complete** |
 | 3 | Projects and repository management | **Complete** |
-| 4 | File version history and changes | Not started |
+| 4 | File version history and changes | **Complete** |
 | 5 | Pull requests and code reviews | Not started |
 | 6 | Issue tracking and project management | Not started |
 | 7 | Notifications and real-time collaboration | Not started |
@@ -55,6 +55,7 @@ internal/
   auth/                password hashing and session tokens
   authz/               authorization policy: platform, organization and project roles
   validation/          input validation (email, password, names, URLs, repository paths)
+  diff/                line diff (Myers' algorithm) and hunks for version comparisons
   service/             business logic: auth, account settings, admin, organizations,
                        projects and repositories, stored-file cleanup
   middleware/          logging, recovery, security headers, CSRF, authn/authz
@@ -238,16 +239,16 @@ The request path is **handler → service → repository → PostgreSQL**.
 - **Archiving.** An archived project or repository is read-only: no uploads, directory
   changes, new repositories or settings edits until it is unarchived. Repositories of an
   archived project cannot be deleted either.
-- **Activity history.** Project and repository changes, member changes, uploads, replacements
-  and deletions are recorded in `project_activity` and shown 30 per page, newest first.
+- **Activity history.** Project and repository changes, member changes, uploads, replacements,
+  restores and deletions are recorded in `project_activity` and shown 30 per page, newest first.
 - **File storage.** File contents are stored under `STORAGE_ROOT/repos/{repository id}/` with
   random names (never the user's file name); PostgreSQL holds only metadata (path, size,
-  detected type, SHA-256, uploader). Uploading a file whose name already exists replaces it.
-  Contents are written before the database transaction and removed again if it fails; replaced
-  and deleted contents are removed after it commits. A background job
+  detected type, SHA-256, uploader). Uploading a file whose name already exists adds a new
+  version (see Phase 4). Contents are written before the database transaction and removed
+  again if it fails; deleted contents are removed after it commits. A background job
   (`storage-cleanup`, every `SESSION_CLEANUP_INTERVAL`) deletes stored files older than one
   hour that no row refers to, plus abandoned temporary files, which covers crashes between the
-  two steps. Phase 4's version history will add its own rows that point at stored contents.
+  two steps.
 - **Paths.** Every path is checked by `validation.CleanRepoPath`: it is NFC-normalized and
   must be relative, use forward slashes, have no empty, `.` or `..` segments, no control
   characters or `\ : * ? " < > |`, no Windows device names, at most 255 bytes per name, 1024
@@ -266,6 +267,49 @@ The request path is **handler → service → repository → PostgreSQL**.
   (`/raw/...`) are sent as attachments (images inline) with `nosniff` and a
   `default-src 'none'; sandbox` CSP, so uploaded content can never run on the site's origin.
   ZIP downloads stream every file and directory under a folder named after the repository.
+
+### File version history (Phase 4)
+
+DevVault keeps its own version history per file. It does not use Git.
+
+- **Versions.** Every upload that changes a file adds a row to `file_versions` with the next
+  version number, the author, the time, the size, the detected type, the SHA-256 and a change
+  description. The description is optional on the upload form; without one, "Add a.txt" or
+  "Update a.txt" is recorded. `repository_files` still points at the current contents, so
+  browsing and downloads work as before, and its `version` column holds the current number.
+  Uploading identical contents records nothing ("nothing changed").
+- **Old contents are kept.** Replacing a file no longer deletes the previous contents. Each
+  version keeps its own stored file until the file itself (or its directory, repository or
+  project) is deleted, which removes the whole history. The orphaned-file cleanup job treats
+  keys referenced by any version as in use.
+- **History page** (`.../history/{path}`): version number, author, date, change description,
+  size, and links to view, download or compare each version. Earlier versions open at
+  `.../versions/{n}/blob/{path}` and download from `.../versions/{n}/raw/{path}`, with the same
+  escaping and sandboxing as current files.
+- **Comparison** (`.../compare/{path}?from=N&to=M`, by default the previous version against
+  the current one; `from=0` compares with an empty file): a unified line diff with added,
+  removed and unchanged lines, line numbers and 3 lines of context per hunk. The diff is
+  computed by `internal/diff`, a small implementation of Myers' O(ND) algorithm (linear-space
+  variant) with a cost limit, so very different inputs still finish quickly with a correct,
+  if not minimal, diff. No library was added for this: the standard library has no diff
+  package, and the algorithm is around 200 lines with property tests. Lines compare
+  byte-for-byte; CRLF endings and a missing final newline are marked, and a change that only
+  touches line endings is called out. Binary versions show "Binary file changed", and versions
+  over 1 MiB or 20,000 lines show "too large to diff" without being read. All text goes through
+  `html/template` and is escaped.
+- **Restore** (`POST .../versions/{n}/restore/{path}`, CSRF-protected): writers, admins and
+  owners can make an earlier version current again. The restore is recorded as a new version
+  ("Restore version 2", or the given reason) that reuses the old stored contents. Nothing in
+  the history is changed or removed. Restoring the current version, or a version whose
+  contents equal the current ones, is refused. Readers and public visitors get 403, users who
+  cannot see the repository get 404, and archived repositories get 409. Restores appear in the
+  project activity.
+- **Concurrency.** Uploads and restores run in one transaction that locks the repository row,
+  so two simultaneous uploads to the same path become two consecutive versions; no update is
+  lost. A unique index on `(file_id, version)` backs this up.
+- **Existing data.** Migration `0004` backfills version 1 for every file uploaded before
+  Phase 4, attributed to its last uploader. Rolling the migration back drops the history; the
+  cleanup job then removes contents that only old versions referenced.
 
 ### CSRF protection
 
@@ -308,7 +352,8 @@ deletion.
 | `project_activity` | Project history | FK project cascade, actor `SET NULL`. `action` CHECK (`noun.verb`), index on `(project_id, created_at DESC, id DESC)` for paging. |
 | `repositories` | Repositories | FK project cascade. Unique `(project_id, lower(name))`. `visibility`, `archived_at`. |
 | `repository_directories` | Directories | FK repository cascade, `parent_id` self-FK cascade (deleting a directory removes its subtree). Unique `(repository_id, lower(path))`. CHECKs reject empty, absolute, `.`/`..` and slash-containing names. |
-| `repository_files` | File metadata | FK repository and directory cascade. Unique `(repository_id, lower(path))` and unique `storage_key`. Size, detected content type, `is_text`, SHA-256 (hex CHECK), creator and last uploader. |
+| `repository_files` | File metadata | FK repository and directory cascade. Unique `(repository_id, lower(path))` and unique `storage_key`. Size, detected content type, `is_text`, SHA-256 (hex CHECK), creator and last uploader. | `version` is the current version number.
+| `file_versions` | File history | FK file cascade, author `SET NULL`. Unique `(file_id, version)`, version ≥ 1, SHA-256 hex CHECK, message ≤ 500, `restored_from` < `version`. Index on `storage_key` for the cleanup job. Rows are never updated. |
 
 Every table has `created_at` and `updated_at` (`TIMESTAMPTZ`), and a trigger keeps `updated_at`
 current. `users.password_changed_at` records when the password last changed.
@@ -447,12 +492,24 @@ make test-integration   # also runs PostgreSQL tests against devvault_test
 | Project roles, member management, organization membership rules | `authz/project_test.go`, `service/project_test.go`, `handlers/projects_test.go`, `repository/projects_test.go` |
 | Visibility: public/private projects and repositories, anonymous visitors | `authz/project_test.go`, `service/project_test.go`, `handlers/projects_test.go` |
 | Unauthorized and cross-owner access (404 for hidden, 403 for visible) | `service/project_test.go`, `handlers/projects_test.go` |
-| Uploads (multiple files, replace, size, count and type limits, all-or-nothing) | `service/project_test.go`, `handlers/projects_test.go`, `service/project_integration_test.go` (concurrent uploads) |
+| Uploads (multiple files, new versions, size, count and type limits, all-or-nothing) | `service/project_test.go`, `handlers/projects_test.go`, `service/project_integration_test.go` (concurrent uploads) |
 | Path validation, normalization and traversal protection | `validation/repopath_test.go`, `service/project_test.go`, `handlers/projects_test.go`, `storage/storage_test.go` |
 | Directories, browsing, file view escaping, downloads, ZIP | `service/project_test.go`, `handlers/projects_test.go`, `render/render_test.go` |
 | Storage cleanup on delete and for orphaned files | `service/project_test.go`, `service/project_integration_test.go`, `service/cleanup_test.go`, `jobs/jobs_test.go` |
 | Activity history and paging | `service/project_test.go`, `repository/projects_test.go`, `handlers/projects_test.go` |
 | Projects migration rollback | `database/migrate_integration_test.go` |
+
+| Phase 4 requirement | Tests |
+|---------------------|-------|
+| New version on every changing upload; previous contents kept; author, date, description, size | `service/versions_test.go`, `service/project_test.go`, `repository/versions_test.go`, `handlers/versions_test.go` |
+| View, download and compare earlier versions; escaping | `service/versions_test.go`, `handlers/versions_test.go`, `render/render_test.go` |
+| Line diff: empty, identical, all changed, trailing newline, CRLF, unicode, minimality, large inputs | `diff/diff_test.go` |
+| Binary and too-large comparisons | `service/versions_test.go` |
+| Restore as a new version; permissions (403/404/409), CSRF, anonymous visitors | `service/versions_test.go`, `handlers/versions_test.go`, `render/render_test.go` |
+| Concurrent uploads become consecutive versions (PostgreSQL) | `service/project_integration_test.go` |
+| Orphan cleanup keeps contents of earlier versions; deletes remove all versions | `service/versions_integration_test.go`, `service/versions_test.go`, `repository/versions_test.go` |
+| Backfill of version 1 for existing files; migration rollback | `database/migrate_integration_test.go` |
+
 
 ## Development
 
