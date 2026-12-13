@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nexusknox/devvault/internal/diff"
 	"github.com/nexusknox/devvault/internal/models"
 	"github.com/nexusknox/devvault/internal/render"
 	"github.com/nexusknox/devvault/internal/service"
@@ -32,10 +33,16 @@ var (
 )
 
 var (
-	ownerID   = int64(1)
-	project   = models.Project{ID: 5, OwnerUserID: &ownerID, OwnerName: "jane", Name: "app", Description: "<b>bold</b>", Visibility: models.VisibilityPublic}
-	repo      = models.Repository{ID: 6, ProjectID: 5, Name: "web", Visibility: models.VisibilityPublic, Description: "Site"}
-	sum       = strings.Repeat("ab", 32)
+	ownerID  = int64(1)
+	project  = models.Project{ID: 5, OwnerUserID: &ownerID, OwnerName: "jane", Name: "app", Description: "<b>bold</b>", Visibility: models.VisibilityPublic}
+	repo     = models.Repository{ID: 6, ProjectID: 5, Name: "web", Visibility: models.VisibilityPublic, Description: "Site"}
+	sum      = strings.Repeat("ab", 32)
+	restored = 1
+	versions = []models.FileVersion{
+		{Version: 3, Size: 20, IsText: true, SHA256: sum, Message: "Restore <i>v1</i>", RestoredFrom: &restored, AuthorName: "jane", CreatedAt: time.Now()},
+		{Version: 2, Size: 10, ContentType: "image/png", SHA256: sum, Message: "Logo", CreatedAt: time.Now()},
+		{Version: 1, Size: 5, IsText: true, SHA256: sum, Message: "Add main.go", AuthorName: "bob", CreatedAt: time.Now()},
+	}
 	repoFiles = []models.RepoFile{
 		{ID: 1, Name: "main.go", Path: "src/main.go", Size: 2048, IsText: true, SHA256: sum, UpdatedByName: "jane"},
 		{ID: 2, Name: "logo.png", Path: "src/logo.png", Size: 10, ContentType: "image/png", SHA256: sum},
@@ -62,7 +69,12 @@ func repoAccess(role models.ProjectRole) *service.RepoAccess {
 
 func repoData(tab string, role models.ProjectRole, content string) map[string]any {
 	file := repoFiles[0]
+	file.Version = 3
+	cmp := diff.Compare("a\nb\r\n<b>old</b>\n", "a\nc\r\n<script>alert(1)</script>")
 	return map[string]any{
+		"History": &service.HistoryPage{Access: repoAccess(role), File: &file, Crumbs: service.Breadcrumbs(file.Path), Versions: versions},
+		"Compare": &service.ComparePage{Access: repoAccess(role), File: &file, Crumbs: service.Breadcrumbs(file.Path), Versions: versions,
+			From: &versions[1], To: &versions[0], Diff: cmp, Hunks: cmp.Hunks(3)},
 		"Tab":    tab,
 		"Access": repoAccess(role),
 		"Limits": service.ProjectConfig{MaxFileSize: 5 << 20, MaxFilesPerUpload: 20},
@@ -113,22 +125,25 @@ func TestAllPagesRender(t *testing.T) {
 		"invitations":             {CurrentUser: user, Data: []models.Invitation{inv}},
 		"invitation":              {CurrentUser: user, Data: map[string]any{"Invitation": &inv, "Expired": false}},
 
-		"projects":         {CurrentUser: user, Data: []models.Project{project}},
-		"project_new":      {CurrentUser: user, Form: map[string]string{"owner": "acme"}, Data: map[string]any{"Owners": []models.ProjectOwner{{UserID: 1, Name: "jane"}, {OrgID: 3, Name: "acme"}}}},
-		"project_show":     {CurrentUser: user, Data: projectData("repos", models.ProjectRoleOwner)},
-		"project_settings": {CurrentUser: user, Data: projectData("settings", models.ProjectRoleOwner), Errors: validation.Errors{"confirm": "x"}},
-		"project_members":  {CurrentUser: user, Data: projectData("members", models.ProjectRoleOwner)},
-		"project_activity": {CurrentUser: user, Data: projectData("activity", models.ProjectRoleRead)},
-		"repo_new":         {CurrentUser: user, Data: projectData("repos", models.ProjectRoleAdmin)},
-		"repo_tree":        {CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, ""), Errors: validation.Errors{"files": "bad"}},
-		"repo_blob":        {CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, "package main\n")},
-		"repo_settings":    {CurrentUser: user, Data: repoData("settings", models.ProjectRoleAdmin, "")},
+		"projects":               {CurrentUser: user, Data: []models.Project{project}},
+		"project_new":            {CurrentUser: user, Form: map[string]string{"owner": "acme"}, Data: map[string]any{"Owners": []models.ProjectOwner{{UserID: 1, Name: "jane"}, {OrgID: 3, Name: "acme"}}}},
+		"project_show":           {CurrentUser: user, Data: projectData("repos", models.ProjectRoleOwner)},
+		"project_settings":       {CurrentUser: user, Data: projectData("settings", models.ProjectRoleOwner), Errors: validation.Errors{"confirm": "x"}},
+		"project_members":        {CurrentUser: user, Data: projectData("members", models.ProjectRoleOwner)},
+		"project_activity":       {CurrentUser: user, Data: projectData("activity", models.ProjectRoleRead)},
+		"repo_new":               {CurrentUser: user, Data: projectData("repos", models.ProjectRoleAdmin)},
+		"repo_tree":              {CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, ""), Errors: validation.Errors{"files": "bad"}},
+		"repo_blob":              {CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, "package main\n")},
+		"repo_settings":          {CurrentUser: user, Data: repoData("settings", models.ProjectRoleAdmin, "")},
+		"repo_history":           {CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, ""), Errors: validation.Errors{"version": "x"}},
+		"repo_compare":           {CurrentUser: user, Data: repoData("code", models.ProjectRoleRead, "")},
+		"repo_blob_with_version": {CurrentUser: user, Data: versionBlobData(models.ProjectRoleWrite)},
 	}
 	for page, data := range pages {
 		t.Run(page, func(t *testing.T) {
 			data.CSRFToken = "tok123"
 			rec := httptest.NewRecorder()
-			r.Render(rec, http.StatusOK, strings.TrimSuffix(page, "_with_projects"), data)
+			r.Render(rec, http.StatusOK, strings.TrimSuffix(strings.TrimSuffix(page, "_with_projects"), "_with_version"), data)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body)
 			}
@@ -254,5 +269,82 @@ func TestRepositoryPagesHideActionsFromReaders(t *testing.T) {
 	r.Render(rec, http.StatusOK, "repo_tree", &render.PageData{CurrentUser: user, Data: data})
 	if body := rec.Body.String(); strings.Contains(body, "/upload\"") || !strings.Contains(body, "read-only") {
 		t.Error("archived repository still offers uploads")
+	}
+}
+
+// versionBlobData shows version 1 of a file whose current version is 3.
+func versionBlobData(role models.ProjectRole) map[string]any {
+	data := repoData("code", role, "old <script>alert(1)</script>")
+	blob := data["Blob"].(*service.BlobPage)
+	blob.Version = &versions[2]
+	return data
+}
+
+func TestVersionPagesEscapeContent(t *testing.T) {
+	r := newRenderer(t)
+	user := &models.User{ID: 1, Username: "jane", Status: models.UserActive, Role: models.RoleUser}
+	for _, page := range []string{"repo_history", "repo_compare", "repo_blob"} {
+		data := repoData("code", models.ProjectRoleWrite, "")
+		if page == "repo_blob" {
+			data = versionBlobData(models.ProjectRoleWrite)
+		}
+		rec := httptest.NewRecorder()
+		r.Render(rec, http.StatusOK, page, &render.PageData{CurrentUser: user, Data: data})
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", page, rec.Code)
+		}
+		for _, raw := range []string{"<script>alert(1)", "<i>v1</i>", "<b>old</b>"} {
+			if strings.Contains(body, raw) {
+				t.Errorf("%s: %s not escaped", page, raw)
+			}
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "repo_compare", &render.PageData{CurrentUser: user, Data: repoData("code", models.ProjectRoleRead, "")})
+	body := rec.Body.String()
+	for _, want := range []string{`class="diff-del"`, `class="diff-add"`, "&lt;script&gt;alert(1)&lt;/script&gt;", "@@ -1,3 &#43;1,3 @@",
+		"No newline at end of file", `class="diff-cr"`, "+2", "−2"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("compare page lacks %q", want)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "repo_blob", &render.PageData{CurrentUser: user, Data: versionBlobData(models.ProjectRoleWrite)})
+	body = rec.Body.String()
+	for _, want := range []string{"/versions/1/raw/src/main.go", "/versions/1/restore/src/main.go", "/compare/src/main.go?from=1&amp;to=3"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("version page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "/delete-path") {
+		t.Error("version page offers to delete the file")
+	}
+}
+
+func TestVersionPagesHideRestoreFromReaders(t *testing.T) {
+	r := newRenderer(t)
+	user := &models.User{ID: 2, Username: "bob", Status: models.UserActive, Role: models.RoleUser}
+	for page, data := range map[string]map[string]any{
+		"repo_history": repoData("code", models.ProjectRoleRead, ""),
+		"repo_blob":    versionBlobData(models.ProjectRoleRead),
+	} {
+		rec := httptest.NewRecorder()
+		r.Render(rec, http.StatusOK, page, &render.PageData{CurrentUser: user, Data: data})
+		body := rec.Body.String()
+		if strings.Contains(body, "/restore/") {
+			t.Errorf("%s: reader sees a restore form", page)
+		}
+		if !strings.Contains(body, "/history/src/main.go") && page == "repo_blob" {
+			t.Errorf("%s: history link missing", page)
+		}
+	}
+	// Writers see restore forms for every version but the current one.
+	rec := httptest.NewRecorder()
+	r.Render(rec, http.StatusOK, "repo_history", &render.PageData{CurrentUser: user, Data: repoData("code", models.ProjectRoleWrite, "")})
+	if n := strings.Count(rec.Body.String(), "/restore/"); n != 2 {
+		t.Errorf("restore forms = %d, want 2", n)
 	}
 }
