@@ -1,0 +1,79 @@
+{{define "content"}}
+{{template "repoHeader" .Data}}
+{{$a := .Data.Access}}{{$p := $a.Project}}{{$r := $a.Repo}}{{$h := .Data.History}}{{$f := $h.File}}
+{{template "crumbs" (dict "Project" $p "Repo" $r "Crumbs" $h.Crumbs)}}
+
+{{with or (index .Errors "version") (index .Errors "message")}}
+<div class="alert alert-danger" role="alert">Version {{index $.Form "version"}} was not restored: {{.}}</div>
+{{end}}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="h5 mb-0">History of <span class="font-monospace">{{$f.Name}}</span></h2>
+    <span class="badge text-bg-light border">{{len $h.Versions}} version{{if ne (len $h.Versions) 1}}s{{end}}</span>
+    <div class="ms-auto d-flex gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="{{$p.BlobURL $r.Name $f.Path}}">View current file</a>
+    </div>
+</div>
+
+{{if gt (len $h.Versions) 1}}
+<form class="row g-2 align-items-end mb-3" method="get" action="{{$p.RepoURL $r.Name "compare" $f.Path}}">
+    <div class="col-auto">
+        <label class="form-label small mb-0" for="compare-from">Compare</label>
+        <select class="form-select form-select-sm" id="compare-from" name="from">
+            {{range $h.Versions}}<option value="{{.Version}}"{{if eq .Version (sub $f.Version 1)}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+    </div>
+    <div class="col-auto">
+        <label class="form-label small mb-0" for="compare-to">with</label>
+        <select class="form-select form-select-sm" id="compare-to" name="to">
+            {{range $h.Versions}}<option value="{{.Version}}"{{if eq .Version $f.Version}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit">Show changes</button></div>
+</form>
+{{end}}
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle version-list">
+            <thead class="table-light">
+                <tr>
+                    <th>Version</th><th>Change</th><th class="d-none d-md-table-cell">Author</th>
+                    <th class="d-none d-md-table-cell">Date</th><th class="text-end">Size</th><th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+            {{range $h.Versions}}
+                {{$current := eq .Version $f.Version}}
+                <tr>
+                    <td class="text-nowrap">
+                        <a class="font-monospace text-decoration-none" href="{{if $current}}{{$p.BlobURL $r.Name $f.Path}}{{else}}{{$p.VersionURL $r.Name $f.Path .Version}}{{end}}">{{.Label}}</a>
+                        {{if $current}}<span class="badge text-bg-success ms-1">Current</span>{{end}}
+                    </td>
+                    <td class="version-message">
+                        {{.Message}}
+                        {{if .RestoredFrom}}<span class="badge text-bg-info-subtle border text-info-emphasis ms-1">restored v{{.RestoredFrom}}</span>{{end}}
+                    </td>
+                    <td class="d-none d-md-table-cell small">{{if .AuthorName}}@{{.AuthorName}}{{else}}<span class="text-body-secondary">deleted user</span>{{end}}</td>
+                    <td class="d-none d-md-table-cell small text-body-secondary text-nowrap">{{datetime (ptr .CreatedAt)}}</td>
+                    <td class="text-end small text-body-secondary text-nowrap">{{.SizeLabel}}{{if not .IsText}} · binary{{end}}</td>
+                    <td class="text-end text-nowrap">
+                        <a class="btn btn-link btn-sm p-0 me-2" href="{{$p.CompareURL $r.Name $f.Path (sub .Version 1) .Version}}">Changes</a>
+                        <a class="btn btn-link btn-sm p-0 me-2" href="{{$p.VersionRawURL $r.Name $f.Path .Version}}">Download</a>
+                        {{if and $h.CanRestore (not $current)}}
+                        <form class="d-inline-flex gap-1" method="post" action="{{$p.RestoreURL $r.Name $f.Path .Version}}">
+                            {{template "csrf" $.CSRFToken}}
+                            <input class="form-control form-control-sm restore-message" type="text" name="message" maxlength="500"
+                                   placeholder="Reason (optional)" aria-label="Reason for restoring {{.Label}}">
+                            <button class="btn btn-outline-warning btn-sm" type="submit"
+                                    data-confirm="Restore {{.Label}} of {{$f.Path}}? It becomes a new version; nothing is deleted.">Restore</button>
+                        </form>
+                        {{end}}
+                    </td>
+                </tr>
+            {{end}}
+            </tbody>
+        </table>
+    </div>
+</div>
+{{end}}

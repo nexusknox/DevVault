@@ -107,3 +107,70 @@ section[id] {
 .activity-target {
     word-break: break-all;
 }
+
+.version-message {
+    word-break: break-word;
+}
+
+.version-list .restore-message {
+    width: 11rem;
+}
+
+.diff-view {
+    max-height: 75vh;
+    overflow: auto;
+}
+
+.diff-table {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
+.diff-table td {
+    border: 0;
+    padding: 0 0.5rem;
+}
+
+.diff-table .diff-num {
+    width: 1%;
+    min-width: 3rem;
+    text-align: right;
+    color: #6e7781;
+    user-select: none;
+}
+
+.diff-table .diff-sign {
+    width: 1%;
+    user-select: none;
+}
+
+.diff-table .diff-code {
+    white-space: pre;
+    tab-size: 4;
+}
+
+.diff-table .diff-add td {
+    background: #e6ffec;
+}
+
+.diff-table .diff-del td {
+    background: #ffebe9;
+}
+
+.diff-table .diff-hunk td,
+.diff-table .diff-skip td {
+    background: #ddf4ff;
+    color: #57606a;
+}
+
+.diff-cr,
+.diff-eof {
+    margin-left: 0.5rem;
+    padding: 0 0.25rem;
+    border: 1px solid #d0d7de;
+    border-radius: 0.25rem;
+    color: #6e7781;
+    font-size: 0.7rem;
+    user-select: none;
+}

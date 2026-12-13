@@ -1,0 +1,81 @@
+{{define "content"}}
+{{template "repoHeader" .Data}}
+{{$a := .Data.Access}}{{$p := $a.Project}}{{$r := $a.Repo}}{{$c := .Data.Compare}}{{$f := $c.File}}
+{{template "crumbs" (dict "Project" $p "Repo" $r "Crumbs" $c.Crumbs)}}
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h2 class="h5 mb-0">
+        Changes to <span class="font-monospace">{{$f.Name}}</span>:
+        {{if $c.From}}<span class="font-monospace">{{$c.From.Label}}</span>{{else}}empty file{{end}}
+        → <span class="font-monospace">{{$c.To.Label}}</span>
+    </h2>
+    {{if $c.Diff}}
+        <span class="badge text-bg-success-subtle border border-success-subtle text-success-emphasis">+{{$c.Diff.Added}}</span>
+        <span class="badge text-bg-danger-subtle border border-danger-subtle text-danger-emphasis">−{{$c.Diff.Removed}}</span>
+    {{end}}
+    <div class="ms-auto d-flex gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="{{$p.HistoryURL $r.Name $f.Path}}">History</a>
+        <a class="btn btn-outline-secondary btn-sm" href="{{$p.BlobURL $r.Name $f.Path}}">View current file</a>
+    </div>
+</div>
+
+<form class="row g-2 align-items-end mb-3" method="get" action="{{$p.RepoURL $r.Name "compare" $f.Path}}">
+    <div class="col-auto">
+        <label class="form-label small mb-0" for="compare-from">Compare</label>
+        <select class="form-select form-select-sm" id="compare-from" name="from">
+            <option value="0"{{if not $c.From}} selected{{end}}>empty file</option>
+            {{range $c.Versions}}<option value="{{.Version}}"{{if eq .Version $c.FromVersion}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+    </div>
+    <div class="col-auto">
+        <label class="form-label small mb-0" for="compare-to">with</label>
+        <select class="form-select form-select-sm" id="compare-to" name="to">
+            {{range $c.Versions}}<option value="{{.Version}}"{{if eq .Version $c.To.Version}} selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-outline-primary btn-sm" type="submit">Show changes</button></div>
+</form>
+
+<div class="card">
+    <div class="card-header small d-flex flex-wrap gap-3">
+        <span>{{if $c.From}}{{$c.From.Label}}: {{$c.From.SizeLabel}}{{if $c.From.AuthorName}} by @{{$c.From.AuthorName}}{{end}}{{else}}empty file{{end}}</span>
+        <span>{{$c.To.Label}}: {{$c.To.SizeLabel}}{{if $c.To.AuthorName}} by @{{$c.To.AuthorName}}{{end}} — {{$c.To.Message}}</span>
+    </div>
+    {{if $c.Identical}}
+        <div class="card-body text-center text-body-secondary py-5">These versions have identical contents.</div>
+    {{else if $c.Binary}}
+        <div class="card-body text-center text-body-secondary py-5">Binary file changed. Binary files are not compared line by line;
+            download the versions to compare them.</div>
+    {{else if $c.TooLarge}}
+        <div class="card-body text-center text-body-secondary py-5">This file is too large to diff in the browser.
+            Download the versions to compare them.</div>
+    {{else if not $c.Diff.Changed}}
+        <div class="card-body text-center text-body-secondary py-5">Both versions are empty.</div>
+    {{else}}
+        {{if $c.Diff.OnlyLineEndings}}
+        <div class="alert alert-info rounded-0 border-0 border-bottom mb-0 small">Only line endings changed (CRLF ↔ LF).
+            Lines ending in CRLF are marked <span class="diff-cr">CR</span>.</div>
+        {{end}}
+        <div class="table-responsive diff-view">
+            <table class="table table-sm mb-0 diff-table">
+                <tbody>
+                {{range $c.Hunks}}
+                    {{if .Skipped}}<tr class="diff-skip"><td colspan="4">⋯ {{.Skipped}} unchanged line{{if ne .Skipped 1}}s{{end}}</td></tr>{{end}}
+                    <tr class="diff-hunk"><td colspan="4">{{.Header}}</td></tr>
+                    {{range .Lines}}
+                    <tr class="{{if eq .Op 1}}diff-del{{else if eq .Op 2}}diff-add{{end}}">
+                        <td class="diff-num">{{if .OldNo}}{{.OldNo}}{{end}}</td>
+                        <td class="diff-num">{{if .NewNo}}{{.NewNo}}{{end}}</td>
+                        <td class="diff-sign" aria-hidden="true">{{if eq .Op 1}}-{{else if eq .Op 2}}+{{else}} {{end}}</td>
+                        <td class="diff-code"><span class="visually-hidden">{{if eq .Op 1}}removed: {{else if eq .Op 2}}added: {{end}}</span>{{.Text}}{{if .CR}}<span class="diff-cr" title="Line ends in CRLF">CR</span>{{end}}{{if .NoNewline}}<span class="diff-eof">No newline at end of file</span>{{end}}</td>
+                    </tr>
+                    {{end}}
+                {{end}}
+                {{$t := $c.Diff.Trailing $c.Hunks}}
+                {{if $t}}<tr class="diff-skip"><td colspan="4">⋯ {{$t}} unchanged line{{if ne $t 1}}s{{end}}</td></tr>{{end}}
+                </tbody>
+            </table>
+        </div>
+    {{end}}
+</div>
+{{end}}
